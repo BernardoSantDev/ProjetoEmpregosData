@@ -1,11 +1,9 @@
-
 from pathlib import Path
 import json
 import unicodedata
 from math import ceil
 
 from flask import Flask, jsonify, request, render_template
-
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
@@ -14,6 +12,15 @@ PASTA_DADOS = Path(__file__).resolve().parent / "dados"
 ARQUIVO_CSV = PASTA_DADOS / "vagas_unicas.csv"
 ARQUIVO_JSON = PASTA_DADOS / "dashboard_dados.json"
 
+CAMPOS_ORDENACAO = {
+    "titulo",
+    "empresa",
+    "cidade",
+    "estado",
+    "modalidade",
+    "fonte",
+    "bolsa_valor"
+}
 
 def carregar_dados():
     if not ARQUIVO_CSV.exists():
@@ -38,17 +45,13 @@ def carregar_dados():
 
     return dados
 
-
 def normalizar(valor):
-    texto = unicodedata.normalize(
-        "NFKD", str(valor or "").casefold()
-    )
+    texto = unicodedata.normalize("NFKD", str(valor or "").casefold())
 
     return "".join(
         caractere for caractere in texto
         if not unicodedata.combining(caractere)
     ).strip()
-
 
 def filtrar_vagas(vagas, filtros):
     texto = normalizar(filtros.get("q", ""))
@@ -94,16 +97,34 @@ def filtrar_vagas(vagas, filtros):
 
     return resultado
 
+def valor_ordenacao(vaga, campo):
+    valor = vaga.get(campo)
+
+    if campo == "bolsa_valor":
+        try:
+            return float(valor)
+        except (TypeError, ValueError):
+            return -1.0
+
+    return normalizar(valor)
+
+def ordenar_vagas(vagas, ordenar_por="titulo", ordem="asc"):
+    campo = ordenar_por if ordenar_por in CAMPOS_ORDENACAO else "titulo"
+    reverso = ordem == "desc"
+
+    return sorted(
+        vagas,
+        key=lambda vaga: valor_ordenacao(vaga, campo),
+        reverse=reverso
+    )
 
 @app.errorhandler(FileNotFoundError)
 def arquivo_ausente(erro):
     return jsonify({"erro": str(erro)}), 404
 
-
 @app.errorhandler(ValueError)
 def dados_invalidos(erro):
     return jsonify({"erro": str(erro)}), 422
-
 
 @app.errorhandler(json.JSONDecodeError)
 def json_invalido(erro):
@@ -111,12 +132,10 @@ def json_invalido(erro):
         "erro": "dashboard_dados.json contém JSON inválido."
     }), 422
 
-
 @app.route("/")
 def inicio():
     dados = carregar_dados()
     return render_template("index.html", dados=dados)
-
 
 @app.route("/api/status")
 def status():
@@ -129,7 +148,6 @@ def status():
         "oportunidades": len(dados["vagas"])
     })
 
-
 @app.route("/api/indicadores")
 def indicadores():
     dados = carregar_dados()
@@ -140,16 +158,12 @@ def indicadores():
         if chave != "vagas"
     })
 
-
 @app.route("/api/vagas")
 def listar_vagas():
-    pagina = request.args.get(
-        "pagina", default=1, type=int
-    )
-
-    por_pagina = request.args.get(
-        "por_pagina", default=20, type=int
-    )
+    pagina = request.args.get("pagina", default=1, type=int)
+    por_pagina = request.args.get("por_pagina", default=10, type=int)
+    ordenar_por = request.args.get("ordenar_por", default="titulo", type=str)
+    ordem = request.args.get("ordem", default="asc", type=str)
 
     if (
         pagina is None
@@ -161,6 +175,12 @@ def listar_vagas():
             "erro": "Use pagina >= 1 e por_pagina entre 1 e 100."
         }), 400
 
+    if ordenar_por not in CAMPOS_ORDENACAO:
+        ordenar_por = "titulo"
+
+    if ordem not in {"asc", "desc"}:
+        ordem = "asc"
+
     dados = carregar_dados()
 
     vagas = filtrar_vagas(
@@ -168,23 +188,31 @@ def listar_vagas():
         request.args
     )
 
+    vagas = ordenar_vagas(vagas, ordenar_por, ordem)
+
     total = len(vagas)
+    total_paginas = max(1, ceil(total / por_pagina))
+
+    if pagina > total_paginas:
+        pagina = total_paginas
+
     inicio = (pagina - 1) * por_pagina
+    fim = inicio + por_pagina
 
     return jsonify({
         "area": dados.get("metadados", {}).get("area"),
         "total": total,
         "pagina": pagina,
         "por_pagina": por_pagina,
-        "total_paginas": ceil(total / por_pagina),
-        "vagas": vagas[inicio:inicio + por_pagina]
+        "total_paginas": total_paginas,
+        "ordenar_por": ordenar_por,
+        "ordem": ordem,
+        "vagas": vagas[inicio:fim]
     })
-
 
 @app.route("/api/dados")
 def dados_completos():
     return jsonify(carregar_dados())
-
 
 if __name__ == "__main__":
     app.run(
