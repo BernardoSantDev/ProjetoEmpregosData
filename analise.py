@@ -84,7 +84,7 @@ def calcular_resumo(df):
 
     return {
         "area": nome_area(df),
-        "oportunidades": int(len(df)),
+        "oportunidades": len(df),
         "anuncios": int(anuncios.sum()),
         "oportunidades_multiplas_fontes": multiplas_fontes,
         "por_fonte": dict(anuncios_por_fonte.most_common())
@@ -221,6 +221,129 @@ def calcular_empresas(df, limite=10):
     }
 
 
+def calcular_bolsas(df):
+    necessarias = {
+        "bolsa_valor", "bolsa_min",
+        "bolsa_max", "salario_texto"
+    }
+
+    ausentes = sorted(necessarias.difference(df.columns))
+
+    if ausentes:
+        raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
+
+    valor = pd.to_numeric(df["bolsa_valor"], errors="coerce")
+    minimo = pd.to_numeric(df["bolsa_min"], errors="coerce")
+    maximo = pd.to_numeric(df["bolsa_max"], errors="coerce")
+
+    valor = valor.where(valor > 0)
+    minimo = minimo.where(minimo > 0)
+    maximo = maximo.where(maximo > 0)
+
+    eh_faixa = (
+        minimo.notna()
+        & maximo.notna()
+        & (maximo > minimo)
+    )
+
+    referencia = valor.copy()
+    referencia = referencia.fillna(
+        minimo.where(minimo.eq(maximo))
+    )
+    referencia = referencia.where(
+        ~eh_faixa, (minimo + maximo) / 2
+    )
+
+    com_valor = referencia.notna()
+
+    texto = (
+        df["salario_texto"]
+        .fillna("")
+        .astype(str)
+        .str.casefold()
+        .str.strip()
+    )
+
+    a_combinar = (
+        ~com_valor
+        & texto.str.contains("a combinar", regex=False)
+    )
+
+    nao_informado = ~com_valor & texto.eq("")
+    outros = ~com_valor & ~a_combinar & ~nao_informado
+
+    labels = [
+        "Até R$ 700",
+        "R$ 700,01 a R$ 1.000",
+        "R$ 1.000,01 a R$ 1.500",
+        "R$ 1.500,01 a R$ 2.000",
+        "Acima de R$ 2.000"
+    ]
+
+    distribuicao = pd.cut(
+        referencia.dropna(),
+        bins=[0, 700, 1000, 1500, 2000, float("inf")],
+        labels=labels,
+        include_lowest=True
+    ).value_counts(sort=False)
+
+    n = int(com_valor.sum())
+
+    menor = pd.concat([
+        valor.where(~eh_faixa),
+        minimo.where(eh_faixa)
+    ]).min()
+
+    maior = pd.concat([
+        valor.where(~eh_faixa),
+        maximo.where(eh_faixa)
+    ]).max()
+
+    return {
+        "total": len(df),
+        "com_valor": n,
+        "valor_fixo": int((com_valor & ~eh_faixa).sum()),
+        "valor_em_faixa": int((com_valor & eh_faixa).sum()),
+        "a_combinar": int(a_combinar.sum()),
+        "nao_informado": int(nao_informado.sum()),
+        "outros_sem_valor": int(outros.sum()),
+        "media_referencia": (
+            round(float(referencia.mean()), 2) if n else None
+        ),
+        "mediana_referencia": (
+            round(float(referencia.median()), 2) if n else None
+        ),
+        "menor_valor_anunciado": (
+            float(menor) if pd.notna(menor) else None
+        ),
+        "maior_valor_anunciado": (
+            float(maior) if pd.notna(maior) else None
+        ),
+        "distribuicao": [
+            {
+                "faixa": str(faixa),
+                "quantidade": int(qtd),
+                "percentual": (
+                    round(100 * qtd / n, 1) if n else 0
+                )
+            }
+            for faixa, qtd in distribuicao.items()
+        ]
+    }
+
+
+def formatar_moeda(valor):
+    if valor is None:
+        return "Não disponível"
+
+    return (
+        "R$ " + f"{valor:,.2f}"
+        .replace(",", "X")
+        .replace(".", ",")
+        .replace("X", ".")
+    )
+
+
 if __name__ == "__main__":
     try:
         vagas = carregar_vagas()
@@ -228,6 +351,7 @@ if __name__ == "__main__":
         locais = calcular_localidades(vagas)
         modalidades = calcular_modalidades(vagas)
         empresas = calcular_empresas(vagas)
+        bolsas = calcular_bolsas(vagas)
 
         print("\nETAPA 8.1 - CARREGAMENTO")
         print("Área:", nome_area(vagas))
@@ -262,7 +386,8 @@ if __name__ == "__main__":
 
         for item in modalidades:
             print(
-                f"{item['modalidade']}: {item['quantidade']} "
+                f"{item['modalidade']}: "
+                f"{item['quantidade']} "
                 f"({item['percentual']}%)"
             )
 
@@ -282,7 +407,39 @@ if __name__ == "__main__":
 
         for item in empresas["ranking"]:
             print(
-                f"{item['empresa']}: {item['quantidade']} "
+                f"{item['empresa']}: "
+                f"{item['quantidade']} "
+                f"({item['percentual']}%)"
+            )
+
+        print("\nETAPA 8.6 - BOLSAS")
+        print("Com valor numérico:", bolsas["com_valor"])
+        print("Fixo:", bolsas["valor_fixo"])
+        print("Em faixa:", bolsas["valor_em_faixa"])
+        print("A combinar:", bolsas["a_combinar"])
+        print("Não informado:", bolsas["nao_informado"])
+        print("Outros sem valor:", bolsas["outros_sem_valor"])
+        print(
+            "Média de referência:",
+            formatar_moeda(bolsas["media_referencia"])
+        )
+        print(
+            "Mediana de referência:",
+            formatar_moeda(bolsas["mediana_referencia"])
+        )
+        print(
+            "Menor valor:",
+            formatar_moeda(bolsas["menor_valor_anunciado"])
+        )
+        print(
+            "Maior valor:",
+            formatar_moeda(bolsas["maior_valor_anunciado"])
+        )
+
+        for item in bolsas["distribuicao"]:
+            print(
+                f"{item['faixa']}: "
+                f"{item['quantidade']} "
                 f"({item['percentual']}%)"
             )
 
