@@ -33,12 +33,12 @@ def carregar_vagas():
         raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
 
     if df["id_unico"].isna().any() or df["id_unico"].duplicated().any():
-        raise ValueError("Identificadores únicos ausentes ou duplicados.")
+        raise ValueError("Identificadores ausentes ou duplicados.")
 
     areas = df["area_pesquisada"].dropna().astype(str).str.strip()
 
     if areas[areas.ne("")].nunique() > 1:
-        raise ValueError("O CSV reúne mais de uma área de pesquisa.")
+        raise ValueError("O CSV reúne mais de uma área.")
 
     return df
 
@@ -78,8 +78,7 @@ def calcular_resumo(df):
 
     for _, vaga in df.iterrows():
         fontes = ler_fontes(
-            vaga["fontes_origem"],
-            vaga["fonte"]
+            vaga["fontes_origem"], vaga["fonte"]
         )
 
         anuncios_por_fonte.update(fontes)
@@ -88,8 +87,7 @@ def calcular_resumo(df):
             multiplas_fontes += 1
 
     anuncios = pd.to_numeric(
-        df["qtd_anuncios"],
-        errors="coerce"
+        df["qtd_anuncios"], errors="coerce"
     ).fillna(1).clip(lower=1)
 
     return {
@@ -112,11 +110,8 @@ def calcular_localidades(df, limite=10):
 
     for coluna in dados.columns:
         dados[coluna] = (
-            dados[coluna]
-            .astype("string")
-            .str.strip()
-            .replace("", pd.NA)
-            .fillna("Não informado")
+            dados[coluna].astype("string").str.strip()
+            .replace("", pd.NA).fillna("Não informado")
         )
 
     def agrupar(colunas):
@@ -150,11 +145,8 @@ def calcular_modalidades(df):
         raise ValueError("Coluna ausente: modalidade")
 
     modalidades = (
-        df["modalidade"]
-        .astype("string")
-        .str.strip()
-        .replace("", pd.NA)
-        .fillna("Não informado")
+        df["modalidade"].astype("string").str.strip()
+        .replace("", pd.NA).fillna("Não informado")
     )
 
     if modalidades.empty:
@@ -199,13 +191,7 @@ def calcular_empresas(df, limite=10):
         "sigilosa", "nao divulgada", "a divulgar"
     }
 
-    nomes = (
-        df["empresa"]
-        .astype("string")
-        .fillna("")
-        .str.strip()
-    )
-
+    nomes = df["empresa"].astype("string").fillna("").str.strip()
     chaves = nomes.map(chave_normalizada)
     identificado = ~chaves.isin(genericas)
 
@@ -258,15 +244,9 @@ def calcular_bolsas(df):
     if ausentes:
         raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
 
-    valor = pd.to_numeric(
-        df["bolsa_valor"], errors="coerce"
-    )
-    minimo = pd.to_numeric(
-        df["bolsa_min"], errors="coerce"
-    )
-    maximo = pd.to_numeric(
-        df["bolsa_max"], errors="coerce"
-    )
+    valor = pd.to_numeric(df["bolsa_valor"], errors="coerce")
+    minimo = pd.to_numeric(df["bolsa_min"], errors="coerce")
+    maximo = pd.to_numeric(df["bolsa_max"], errors="coerce")
 
     valor = valor.where(valor > 0)
     minimo = minimo.where(minimo > 0)
@@ -291,11 +271,8 @@ def calcular_bolsas(df):
     com_valor = referencia.notna()
 
     texto = (
-        df["salario_texto"]
-        .fillna("")
-        .astype(str)
-        .str.casefold()
-        .str.strip()
+        df["salario_texto"].fillna("")
+        .astype(str).str.casefold().str.strip()
     )
 
     a_combinar = (
@@ -471,6 +448,80 @@ def calcular_competencias(df, limite=20):
     }
 
 
+def calcular_formacao(df, limite=20):
+    necessarias = {"cursos", "escolaridade", "experiencia"}
+    ausentes = sorted(necessarias.difference(df.columns))
+
+    if ausentes:
+        raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
+
+    contador_cursos = Counter()
+    exemplos = {}
+    com_cursos = 0
+
+    for valor in df["cursos"].fillna("").astype(str):
+        cursos = [
+            parte.strip()
+            for parte in re.split(r"[,;|]", valor)
+            if parte.strip()
+        ]
+
+        chaves = set()
+
+        for curso in cursos:
+            chave = chave_normalizada(curso)
+
+            if chave and chave not in chaves:
+                chaves.add(chave)
+                exemplos.setdefault(chave, curso)
+
+        if chaves:
+            com_cursos += 1
+            contador_cursos.update(chaves)
+
+    def distribuicao(campo):
+        serie = (
+            df[campo].astype("string")
+            .str.strip()
+            .replace("", pd.NA)
+        )
+
+        contagem = serie.fillna("Não informado").value_counts()
+
+        return [
+            {
+                campo: str(nome),
+                "quantidade": int(qtd),
+                "percentual": (
+                    round(100 * qtd / len(df), 1)
+                    if len(df) else 0
+                )
+            }
+            for nome, qtd in contagem.items()
+        ]
+
+    ranking = [
+        {
+            "curso": exemplos[chave],
+            "quantidade": qtd,
+            "percentual": (
+                round(100 * qtd / len(df), 1)
+                if len(df) else 0
+            )
+        }
+        for chave, qtd in contador_cursos.most_common(limite)
+    ]
+
+    return {
+        "vagas_com_cursos": com_cursos,
+        "vagas_sem_cursos": len(df) - com_cursos,
+        "cursos_distintos": len(contador_cursos),
+        "ranking_cursos": ranking,
+        "escolaridade": distribuicao("escolaridade"),
+        "experiencia": distribuicao("experiencia")
+    }
+
+
 if __name__ == "__main__":
     try:
         vagas = carregar_vagas()
@@ -480,6 +531,7 @@ if __name__ == "__main__":
         empresas = calcular_empresas(vagas)
         bolsas = calcular_bolsas(vagas)
         competencias = calcular_competencias(vagas)
+        formacao = calcular_formacao(vagas)
 
         print("\nETAPA 8.1 - CARREGAMENTO")
         print("Área:", nome_area(vagas))
@@ -573,6 +625,35 @@ if __name__ == "__main__":
         for item in competencias["ranking"][:10]:
             print(
                 f"{item['termo']}: {item['vagas']} vagas"
+            )
+
+        print("\nETAPA 8.8 - FORMAÇÃO")
+        print("Com lista de cursos:", formacao["vagas_com_cursos"])
+        print("Sem lista de cursos:", formacao["vagas_sem_cursos"])
+        print("Cursos distintos:", formacao["cursos_distintos"])
+
+        print("\nTOP CURSOS")
+
+        for item in formacao["ranking_cursos"][:10]:
+            print(
+                f"{item['curso']}: "
+                f"{item['quantidade']} vagas"
+            )
+
+        print("\nESCOLARIDADE")
+
+        for item in formacao["escolaridade"]:
+            print(
+                f"{item['escolaridade']}: "
+                f"{item['quantidade']}"
+            )
+
+        print("\nEXPERIÊNCIA")
+
+        for item in formacao["experiencia"]:
+            print(
+                f"{item['experiencia']}: "
+                f"{item['quantidade']}"
             )
 
     except (FileNotFoundError, ValueError, KeyError, pd.errors.EmptyDataError) as erro:
