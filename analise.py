@@ -110,8 +110,11 @@ def calcular_localidades(df, limite=10):
 
     for coluna in dados.columns:
         dados[coluna] = (
-            dados[coluna].astype("string").str.strip()
-            .replace("", pd.NA).fillna("Não informado")
+            dados[coluna]
+            .astype("string")
+            .str.strip()
+            .replace("", pd.NA)
+            .fillna("Não informado")
         )
 
     def agrupar(colunas):
@@ -145,8 +148,11 @@ def calcular_modalidades(df):
         raise ValueError("Coluna ausente: modalidade")
 
     modalidades = (
-        df["modalidade"].astype("string").str.strip()
-        .replace("", pd.NA).fillna("Não informado")
+        df["modalidade"]
+        .astype("string")
+        .str.strip()
+        .replace("", pd.NA)
+        .fillna("Não informado")
     )
 
     if modalidades.empty:
@@ -271,8 +277,11 @@ def calcular_bolsas(df):
     com_valor = referencia.notna()
 
     texto = (
-        df["salario_texto"].fillna("")
-        .astype(str).str.casefold().str.strip()
+        df["salario_texto"]
+        .fillna("")
+        .astype(str)
+        .str.casefold()
+        .str.strip()
     )
 
     a_combinar = (
@@ -481,7 +490,8 @@ def calcular_formacao(df, limite=20):
 
     def distribuicao(campo):
         serie = (
-            df[campo].astype("string")
+            df[campo]
+            .astype("string")
             .str.strip()
             .replace("", pd.NA)
         )
@@ -522,6 +532,99 @@ def calcular_formacao(df, limite=20):
     }
 
 
+def calcular_temporal(df, referencia=None):
+    obrigatorias = {"data_publicacao", "prazo_inscricao"}
+    ausentes = sorted(obrigatorias.difference(df.columns))
+
+    if ausentes:
+        raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
+
+    hoje = (
+        pd.Timestamp.now().normalize()
+        if referencia is None
+        else pd.Timestamp(referencia).normalize()
+    )
+
+    publicacoes = pd.to_datetime(
+        df["data_publicacao"],
+        errors="coerce",
+        format="mixed",
+        dayfirst=True
+    ).dt.normalize()
+
+    prazos = pd.to_datetime(
+        df["prazo_inscricao"],
+        errors="coerce",
+        format="mixed",
+        dayfirst=True
+    ).dt.normalize()
+
+    meses = (
+        publicacoes.dropna()
+        .dt.to_period("M")
+        .astype(str)
+        .value_counts()
+        .sort_index()
+    )
+
+    ultimos_7 = publicacoes.between(
+        hoje - pd.Timedelta(days=7), hoje
+    )
+
+    ultimos_30 = publicacoes.between(
+        hoje - pd.Timedelta(days=30), hoje
+    )
+
+    ate_7 = prazos.between(
+        hoje, hoje + pd.Timedelta(days=7)
+    )
+
+    entre_8_e_30 = prazos.between(
+        hoje + pd.Timedelta(days=8),
+        hoje + pd.Timedelta(days=30)
+    )
+
+    alem_30 = prazos.gt(
+        hoje + pd.Timedelta(days=30)
+    )
+
+    por_fonte = (
+        df.assign(
+            publicacao_disponivel=publicacoes.notna(),
+            prazo_disponivel=prazos.notna()
+        )
+        .groupby("fonte", dropna=False)
+        .agg(
+            oportunidades=("fonte", "size"),
+            com_publicacao=("publicacao_disponivel", "sum"),
+            com_prazo=("prazo_disponivel", "sum")
+        )
+        .reset_index()
+        .to_dict("records")
+    )
+
+    return {
+        "data_referencia": hoje.strftime("%d/%m/%Y"),
+        "com_publicacao": int(publicacoes.notna().sum()),
+        "sem_publicacao": int(publicacoes.isna().sum()),
+        "publicadas_ultimos_7_dias": int(ultimos_7.sum()),
+        "publicadas_ultimos_30_dias": int(ultimos_30.sum()),
+        "publicacoes_futuras": int(publicacoes.gt(hoje).sum()),
+        "com_prazo": int(prazos.notna().sum()),
+        "sem_prazo": int(prazos.isna().sum()),
+        "prazo_encerrado": int(prazos.lt(hoje).sum()),
+        "prazo_hoje": int(prazos.eq(hoje).sum()),
+        "prazo_proximos_7_dias": int(ate_7.sum()),
+        "prazo_8_a_30_dias": int(entre_8_e_30.sum()),
+        "prazo_mais_30_dias": int(alem_30.sum()),
+        "publicacoes_por_mes": [
+            {"mes": mes, "quantidade": int(qtd)}
+            for mes, qtd in meses.items()
+        ],
+        "cobertura_por_fonte": por_fonte
+    }
+
+
 if __name__ == "__main__":
     try:
         vagas = carregar_vagas()
@@ -532,6 +635,7 @@ if __name__ == "__main__":
         bolsas = calcular_bolsas(vagas)
         competencias = calcular_competencias(vagas)
         formacao = calcular_formacao(vagas)
+        temporal = calcular_temporal(vagas)
 
         print("\nETAPA 8.1 - CARREGAMENTO")
         print("Área:", nome_area(vagas))
@@ -566,7 +670,8 @@ if __name__ == "__main__":
 
         for item in modalidades:
             print(
-                f"{item['modalidade']}: {item['quantidade']} "
+                f"{item['modalidade']}: "
+                f"{item['quantidade']} "
                 f"({item['percentual']}%)"
             )
 
@@ -583,7 +688,8 @@ if __name__ == "__main__":
 
         for item in empresas["ranking"]:
             print(
-                f"{item['empresa']}: {item['quantidade']} "
+                f"{item['empresa']}: "
+                f"{item['quantidade']} "
                 f"({item['percentual']}%)"
             )
 
@@ -613,7 +719,8 @@ if __name__ == "__main__":
 
         for item in bolsas["distribuicao"]:
             print(
-                f"{item['faixa']}: {item['quantidade']} "
+                f"{item['faixa']}: "
+                f"{item['quantidade']} "
                 f"({item['percentual']}%)"
             )
 
@@ -623,9 +730,7 @@ if __name__ == "__main__":
         print("Com menções:", competencias["vagas_com_mencoes"])
 
         for item in competencias["ranking"][:10]:
-            print(
-                f"{item['termo']}: {item['vagas']} vagas"
-            )
+            print(f"{item['termo']}: {item['vagas']} vagas")
 
         print("\nETAPA 8.8 - FORMAÇÃO")
         print("Com lista de cursos:", formacao["vagas_com_cursos"])
@@ -633,7 +738,6 @@ if __name__ == "__main__":
         print("Cursos distintos:", formacao["cursos_distintos"])
 
         print("\nTOP CURSOS")
-
         for item in formacao["ranking_cursos"][:10]:
             print(
                 f"{item['curso']}: "
@@ -641,7 +745,6 @@ if __name__ == "__main__":
             )
 
         print("\nESCOLARIDADE")
-
         for item in formacao["escolaridade"]:
             print(
                 f"{item['escolaridade']}: "
@@ -649,12 +752,58 @@ if __name__ == "__main__":
             )
 
         print("\nEXPERIÊNCIA")
-
         for item in formacao["experiencia"]:
             print(
                 f"{item['experiencia']}: "
                 f"{item['quantidade']}"
             )
 
-    except (FileNotFoundError, ValueError, KeyError, pd.errors.EmptyDataError) as erro:
+        print("\nETAPA 8.9 - ANÁLISE TEMPORAL")
+        print("Data de referência:", temporal["data_referencia"])
+        print("Com data de publicação:", temporal["com_publicacao"])
+        print("Sem data de publicação:", temporal["sem_publicacao"])
+        print(
+            "Publicadas nos últimos 7 dias:",
+            temporal["publicadas_ultimos_7_dias"]
+        )
+        print(
+            "Publicadas nos últimos 30 dias:",
+            temporal["publicadas_ultimos_30_dias"]
+        )
+        print("Com prazo informado:", temporal["com_prazo"])
+        print("Sem prazo informado:", temporal["sem_prazo"])
+        print("Prazo encerrado:", temporal["prazo_encerrado"])
+        print("Prazo termina hoje:", temporal["prazo_hoje"])
+        print(
+            "Prazo em até 7 dias:",
+            temporal["prazo_proximos_7_dias"]
+        )
+        print(
+            "Prazo entre 8 e 30 dias:",
+            temporal["prazo_8_a_30_dias"]
+        )
+        print(
+            "Prazo em mais de 30 dias:",
+            temporal["prazo_mais_30_dias"]
+        )
+
+        print("\nPUBLICAÇÕES POR MÊS")
+        for item in temporal["publicacoes_por_mes"]:
+            print(f"{item['mes']}: {item['quantidade']}")
+
+        print("\nCOBERTURA DE DATAS POR FONTE")
+        for item in temporal["cobertura_por_fonte"]:
+            print(
+                f"{item['fonte']}: "
+                f"{item['com_publicacao']}/{item['oportunidades']} publicações; "
+                f"{item['com_prazo']}/{item['oportunidades']} prazos"
+            )
+
+    except (
+        FileNotFoundError,
+        ValueError,
+        KeyError,
+        json.JSONDecodeError,
+        pd.errors.EmptyDataError
+    ) as erro:
         print(f"Erro na análise: {erro}")
