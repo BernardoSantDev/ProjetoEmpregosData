@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Observatório de Estágios: indicadores e oportunidades coletadas de diferentes plataformas.">
+    <title>Observatório de Estágios | Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="app-layout">
+        <main class="main-content" id="conteudo">
+            <section class="pesquisa-nova" id="nova-pesquisa" aria-labelledby="titulo-nova-pesquisa">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Atualizar a base</p>
+                        <h2 id="titulo-nova-pesquisa">Pesquisar novos estágios</h2>
+                    </div>
+                </div>
+                <div class="panel pesquisa-panel">
+                    <form id="formNovaPesquisa" class="pesquisa-form">
+                        <label>
+                            Área ou curso
+                            <input id="areaNovaPesquisa" name="area" type="text" minlength="2" maxlength="80" placeholder="Ex.: Administração, Engenharia, Dados..." autocomplete="off" required>
+                        </label>
+                        <label>
+                            Fontes de dados
+                            <select id="fontesNovaPesquisa" name="opcao">
+                                <option value="4">Todas as plataformas</option>
+                                <option value="1">Somente Gupy</option>
+                                <option value="2">Somente InfoJobs</option>
+                                <option value="3">Somente Super Estágios</option>
+                            </select>
+                        </label>
+                        <button class="pesquisa-botao" type="submit" id="iniciarNovaPesquisa">Pesquisar vagas</button>
+                    </form>
+                    <div class="pesquisa-loading" id="loadingNovaPesquisa" hidden>
+                        <span class="pesquisa-spinner" aria-hidden="true"></span>
+                        <div class="pesquisa-loading-conteudo">
+                            <strong id="etapaNovaPesquisa">Preparando pesquisa...</strong>
+                            <div class="pesquisa-progresso-track indeterminado" id="barraNovaPesquisa" role="progressbar" aria-label="Progresso da plataforma atual">
+                                <span class="pesquisa-progresso-fill" id="preenchimentoNovaPesquisa"></span>
+                            </div>
+                            <span class="pesquisa-progresso-detalhes" id="detalhesNovaPesquisa">Aguardando informações dos coletores.</span>
+                        </div>
+                    </div>
+                    <p class="pesquisa-status" id="statusNovaPesquisa" role="status" aria-live="polite">Digite uma área para iniciar uma nova coleta.</p>
+                    <p class="panel-note">A pesquisa atual continuará disponível até a nova coleta e análise terminarem com sucesso. Uma busca pode levar alguns minutos.</p>
+                </div>
+            </section>
+
+            <section id="visao-geral" aria-labelledby="titulo-geral">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Panorama</p>
+                        <h2 id="titulo-geral">Visão geral</h2>
+                    </div>
+                </div>
+
+                <div class="metrics-grid">
+                    <article class="metric-card">
+                        <h3>Oportunidades únicas</h3>
+                        <strong>{{ dados['resumo']['oportunidades'] }}</strong>
+                        <p>Após a deduplicação automática</p>
+                    </article>
+                    <article class="metric-card">
+                        <h3>Anúncios coletados</h3>
+                        <strong>{{ dados['resumo']['anuncios'] }}</strong>
+                        <p>Somando os anúncios das fontes</p>
+                    </article>
+                    <article class="metric-card">
+                        <h3>Empresas identificadas</h3>
+                        <strong>{{ dados['empresas']['empresas_distintas'] }}</strong>
+                        <p>Nomes distintos identificados</p>
+                    </article>
+                    <article class="metric-card">
+                        <h3>Bolsa média de referência</h3>
+                        <strong>
+                            {% if dados['bolsas']['media_referencia'] is not none %}
+                                R$ {{ '%.2f' | format(dados['bolsas']['media_referencia']) | replace('.', ',') }}
+                            {% else %}
+                                Não disponível
+                            {% endif %}
+                        </strong>
+                        <p>Somente vagas com valores numéricos</p>
+                    </article>
+                </div>
+
+                <article class="panel">
+                    <h3>Oportunidades por plataforma</h3>
+                    <div class="source-grid">
+                        {% for fonte, quantidade in dados['resumo']['por_fonte'].items() %}
+                            <div class="source-item">
+                                <span>{{ fonte }}</span>
+                                <strong>{{ quantidade }}</strong>
+                            </div>
+                        {% else %}
+                            <p>Nenhuma plataforma com resultados.</p>
+                        {% endfor %}
+                    </div>
+                </article>
+            </section>
+
+            <section id="distribuicao" aria-labelledby="titulo-distribuicao">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Localização e formato</p>
+                        <h2 id="titulo-distribuicao">Distribuição de vagas</h2>
+                    </div>
+                </div>
+
+                <div class="panels-grid">
+                    <article class="panel">
+                        <h3>Estados com mais oportunidades</h3>
+                        <ul class="ranking-list">
+                            {% for item in dados['localidades']['estados'][:5] %}
+                                <li>
+                                    <div class="ranking-item-heading">
+                                        <span>{{ item['estado'] }}</span>
+                                        <strong>{{ item['quantidade'] }} vagas</strong>
+                                    </div>
+                                    <progress value="{{ item['percentual'] }}" max="100">
+                                        {{ item['percentual'] }}%
+                                    </progress>
+                                </li>
+                            {% else %}
+                                <li>Sem dados de localização.</li>
+                            {% endfor %}
+                        </ul>
+                    </article>
+
+                    <article class="panel">
+                        <h3>Modalidades</h3>
+                        <ul class="ranking-list">
+                            {% for item in dados['modalidades'] %}
+                                <li>
+                                    <div class="ranking-item-heading">
+                                        <span>{{ item['modalidade'] }}</span>
+                                        <strong>{{ item['quantidade'] }} vagas</strong>
+                                    </div>
+                                    <progress value="{{ item['percentual'] }}" max="100">
+                                        {{ item['percentual'] }}%
+                                    </progress>
+                                </li>
+                            {% else %}
+                                <li>Sem dados de modalidade.</li>
+                            {% endfor %}
+                        </ul>
+                    </article>
+                </div>
+            </section>
+
+            <section id="empresas" aria-labelledby="titulo-empresas">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Organizações anunciantes</p>
+                        <h2 id="titulo-empresas">Empresas com mais vagas</h2>
+                    </div>
+                </div>
+
+                <article class="panel">
+                    <ol class="company-ranking">
+                        {% for item in dados['empresas']['ranking'][:8] %}
+                            <li>
+                                <span>{{ item['empresa'] }}</span>
+                                <strong>{{ item['quantidade'] }} vagas</strong>
+                            </li>
+                        {% else %}
+                            <li>Nenhuma empresa identificada.</li>
+                        {% endfor %}
+                    </ol>
+                    <p class="panel-note">Nomes confidenciais ou genéricos não entram neste ranking.</p>
+                </article>
+            </section>
+
+            <section id="bolsas" aria-labelledby="titulo-bolsas">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Remuneração</p>
+                        <h2 id="titulo-bolsas">Bolsas de estágio</h2>
+                    </div>
+                </div>
+
+                <div class="panels-grid">
+                    <article class="panel">
+                        <h3>Distribuição por faixa</h3>
+                        <ul class="ranking-list">
+                            {% for item in dados['bolsas']['distribuicao'] %}
+                                <li>
+                                    <div class="ranking-item-heading">
+                                        <span>{{ item['faixa'] }}</span>
+                                        <strong>{{ item['quantidade'] }} vagas</strong>
+                                    </div>
+                                    <progress value="{{ item['percentual'] }}" max="100">
+                                        {{ item['percentual'] }}%
+                                    </progress>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </article>
+                    <article class="panel">
+                        <h3>Cobertura da informação salarial</h3>
+                        <dl class="details-list">
+                            <div><dt>Com valor numérico</dt><dd>{{ dados['bolsas']['com_valor'] }}</dd></div>
+                            <div><dt>A combinar</dt><dd>{{ dados['bolsas']['a_combinar'] }}</dd></div>
+                            <div><dt>Não informado</dt><dd>{{ dados['bolsas']['nao_informado'] }}</dd></div>
+                            <div><dt>Mediana de referência</dt>
+                                <dd>
+                                    {% if dados['bolsas']['mediana_referencia'] is not none %}
+                                        R$ {{ '%.2f' | format(dados['bolsas']['mediana_referencia']) | replace('.', ',') }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </dd>
+                            </div>
+                        </dl>
+                        <p class="panel-note">Nas bolsas em faixa, o cálculo utiliza o ponto médio como estimativa.</p>
+                    </article>
+                </div>
+            </section>
+
+            <section id="competencias" aria-labelledby="titulo-competencias">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Perfil das oportunidades</p>
+                        <h2 id="titulo-competencias">Competências e formação</h2>
+                    </div>
+                </div>
+
+                <div class="panels-grid">
+                    <article class="panel">
+                        <h3>Menções a competências</h3>
+                        <ul class="ranking-list">
+                            {% for item in dados['competencias']['ranking'][:8] %}
+                                <li class="ranking-item-heading">
+                                    <span>{{ item['termo'] }}</span>
+                                    <strong>{{ item['vagas'] }}</strong>
+                                </li>
+                            {% else %}
+                                <li>Nenhuma menção detectada.</li>
+                            {% endfor %}
+                        </ul>
+                        <p class="panel-note">Extração automática de texto; as menções não necessariamente representam requisitos obrigatórios.</p>
+                    </article>
+                    <article class="panel">
+                        <h3>Cursos mencionados</h3>
+                        <ul class="ranking-list">
+                            {% for item in dados['formacao']['ranking_cursos'][:8] %}
+                                <li class="ranking-item-heading">
+                                    <span>{{ item['curso'] }}</span>
+                                    <strong>{{ item['quantidade'] }}</strong>
+                                </li>
+                            {% else %}
+                                <li>Nenhum curso informado.</li>
+                            {% endfor %}
+                        </ul>
+                    </article>
+                </div>
+            </section>
+
+            <section id="oportunidades" aria-labelledby="titulo-oportunidades">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Explorar anúncios</p>
+                        <h2 id="titulo-oportunidades">Oportunidades disponíveis na pesquisa</h2>
+                    </div>
+                    <span id="contadorOportunidades">{{ dados['resumo']['oportunidades'] }} registros</span>
+                </div>
+
+                <article class="panel">
+                    <div class="filter-heading">
+                        <h3>Filtrar oportunidades</h3>
+                        <button type="button" class="clear-filters" id="limparFiltros">Limpar filtros</button>
+                    </div>
+                    <div class="filters-grid" role="group" aria-label="Filtros de oportunidades">
+                        <label>
+                            Buscar vaga
+                            <input id="filtroBusca" type="search" placeholder="Cargo, empresa ou palavra-chave" autocomplete="off">
+                        </label>
+                        <label>
+                            Estado
+                            <select id="filtroEstado"><option value="">Todos os estados</option></select>
+                        </label>
+                        <label>
+                            Cidade
+                            <select id="filtroCidade"><option value="">Todas as cidades</option></select>
+                        </label>
+                        <label>
+                            Modalidade
+                            <select id="filtroModalidade"><option value="">Todas as modalidades</option></select>
+                        </label>
+                        <label>
+                            Plataforma
+                            <select id="filtroFonte"><option value="">Todas as plataformas</option></select>
+                        </label>
+                    </div>
+                    <p class="panel-note">Os filtros alteram a tabela de oportunidades. Os gráficos e indicadores acima continuam mostrando a pesquisa completa.</p>
+                </article>
+
+                <article class="panel table-panel">
+                    <div class="table-toolbar">
+                        <div class="table-toolbar-group">
+                            <label class="table-control">
+                                <span>Ordenar por</span>
+                                <select id="ordenarPor">
+                                    <option value="titulo">Título</option>
+                                    <option value="empresa">Empresa</option>
+                                    <option value="cidade">Cidade</option>
+                                    <option value="estado">Estado</option>
+                                    <option value="modalidade">Modalidade</option>
+                                    <option value="fonte">Fonte</option>
+                                    <option value="bolsa_valor">Bolsa</option>
+                                </select>
+                            </label>
+                            <label class="table-control">
+                                <span>Ordem</span>
+                                <select id="ordemTabela">
+                                    <option value="asc">Crescente</option>
+                                    <option value="desc">Decrescente</option>
+                                </select>
+                            </label>
+                            <label class="table-control">
+                                <span>Exibir</span>
+                                <select id="porPaginaTabela">
+                                    <option value="10">10</option>
+                                    <option value="20">20</option>
+                                    <option value="30">30</option>
+                                    <option value="50">50</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="table-toolbar-info" id="resumoTabela" aria-live="polite">Carregando oportunidades...</div>
+                    </div>
+
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th scope="col"><button class="sort-button" type="button" data-sort="titulo">Vaga</button></th>
+                                    <th scope="col"><button class="sort-button" type="button" data-sort="empresa">Empresa</button></th>
+                                    <th scope="col"><button class="sort-button" type="button" data-sort="cidade">Local</button></th>
+                                    <th scope="col"><button class="sort-button" type="button" data-sort="modalidade">Modalidade</button></th>
+                                    <th scope="col"><button class="sort-button" type="button" data-sort="fonte">Fonte</button></th>
+                                    <th scope="col"><button class="sort-button" type="button" data-sort="bolsa_valor">Bolsa</button></th>
+                                    <th scope="col">Acesso</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabelaOportunidadesBody">
+                                <tr><td colspan="7" class="table-empty">Carregando oportunidades...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="table-footer">
+                        <nav class="pagination" id="paginacaoTabela" aria-label="Paginação de oportunidades"></nav>
+                    </div>
+                </article>
+            </section>
+
+            <footer class="footer">
+                <p>Observatório de Estágios — dados obtidos de anúncios públicos e sujeitos a alterações.</p>
+                <p>As vagas exibidas não são garantia de inscrição aberta.</p>
+            </footer>
+        </main>
+    </div>
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
+    <script defer src="{{ url_for('static', filename='js/charts.js') }}"></script>
+    <script defer src="{{ url_for('static', filename='js/table.js') }}"></script>
+    <script defer src="{{ url_for('static', filename='js/search.js') }}"></script>
+</body>
+</html>
