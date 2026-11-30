@@ -4,6 +4,8 @@ import json
 import re
 import unicodedata
 from collections import Counter
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -23,17 +25,19 @@ def carregar_vagas():
     )
 
     obrigatorias = {
-        "id_unico", "area_pesquisada", "fonte",
-        "fontes_origem", "qtd_anuncios"
+        "id_unico", "area_pesquisada",
+        "fonte", "fontes_origem", "qtd_anuncios"
     }
 
     ausentes = sorted(obrigatorias.difference(df.columns))
 
     if ausentes:
-        raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
+        raise ValueError(
+            f"Colunas ausentes: {', '.join(ausentes)}"
+        )
 
     if df["id_unico"].isna().any() or df["id_unico"].duplicated().any():
-        raise ValueError("Identificadores ausentes ou duplicados.")
+        raise ValueError("Identificadores únicos ausentes ou duplicados.")
 
     areas = df["area_pesquisada"].dropna().astype(str).str.strip()
 
@@ -46,6 +50,7 @@ def carregar_vagas():
 def nome_area(df):
     areas = df["area_pesquisada"].dropna().astype(str).str.strip()
     areas = areas[areas.ne("")].unique()
+
     return areas[0] if len(areas) else "Não informada"
 
 
@@ -78,7 +83,8 @@ def calcular_resumo(df):
 
     for _, vaga in df.iterrows():
         fontes = ler_fontes(
-            vaga["fontes_origem"], vaga["fonte"]
+            vaga["fontes_origem"],
+            vaga["fonte"]
         )
 
         anuncios_por_fonte.update(fontes)
@@ -87,7 +93,8 @@ def calcular_resumo(df):
             multiplas_fontes += 1
 
     anuncios = pd.to_numeric(
-        df["qtd_anuncios"], errors="coerce"
+        df["qtd_anuncios"],
+        errors="coerce"
     ).fillna(1).clip(lower=1)
 
     return {
@@ -104,7 +111,9 @@ def calcular_localidades(df, limite=10):
     ausentes = sorted(necessarias.difference(df.columns))
 
     if ausentes:
-        raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
+        raise ValueError(
+            f"Colunas ausentes: {', '.join(ausentes)}"
+        )
 
     dados = df[["cidade", "estado"]].copy()
 
@@ -191,13 +200,25 @@ def calcular_empresas(df, limite=10):
         raise ValueError("Coluna ausente: empresa")
 
     genericas = {
-        "", "confidencial", "empresa confidencial",
-        "pagina de carreira", "nao informado",
-        "nao informada", "empresa nao informada",
-        "sigilosa", "nao divulgada", "a divulgar"
+        "",
+        "confidencial",
+        "empresa confidencial",
+        "pagina de carreira",
+        "nao informado",
+        "nao informada",
+        "empresa nao informada",
+        "sigilosa",
+        "nao divulgada",
+        "a divulgar"
     }
 
-    nomes = df["empresa"].astype("string").fillna("").str.strip()
+    nomes = (
+        df["empresa"]
+        .astype("string")
+        .fillna("")
+        .str.strip()
+    )
+
     chaves = nomes.map(chave_normalizada)
     identificado = ~chaves.isin(genericas)
 
@@ -234,7 +255,7 @@ def calcular_empresas(df, limite=10):
     return {
         "com_empresa_identificada": int(identificado.sum()),
         "sem_empresa_identificada": int((~identificado).sum()),
-        "empresas_distintas": len(tabela),
+        "empresas_distintas": int(len(tabela)),
         "ranking": tabela.head(limite).to_dict("records")
     }
 
@@ -248,11 +269,19 @@ def calcular_bolsas(df):
     ausentes = sorted(necessarias.difference(df.columns))
 
     if ausentes:
-        raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
+        raise ValueError(
+            f"Colunas ausentes: {', '.join(ausentes)}"
+        )
 
-    valor = pd.to_numeric(df["bolsa_valor"], errors="coerce")
-    minimo = pd.to_numeric(df["bolsa_min"], errors="coerce")
-    maximo = pd.to_numeric(df["bolsa_max"], errors="coerce")
+    valor = pd.to_numeric(
+        df["bolsa_valor"], errors="coerce"
+    )
+    minimo = pd.to_numeric(
+        df["bolsa_min"], errors="coerce"
+    )
+    maximo = pd.to_numeric(
+        df["bolsa_max"], errors="coerce"
+    )
 
     valor = valor.where(valor > 0)
     minimo = minimo.where(minimo > 0)
@@ -328,10 +357,12 @@ def calcular_bolsas(df):
         "nao_informado": int(nao_informado.sum()),
         "outros_sem_valor": int(outros.sum()),
         "media_referencia": (
-            round(float(referencia.mean()), 2) if n else None
+            round(float(referencia.mean()), 2)
+            if n else None
         ),
         "mediana_referencia": (
-            round(float(referencia.median()), 2) if n else None
+            round(float(referencia.median()), 2)
+            if n else None
         ),
         "menor_valor_anunciado": (
             float(menor) if pd.notna(menor) else None
@@ -378,40 +409,74 @@ def extrair_competencias(descricao):
     if pd.isna(descricao) or not str(descricao).strip():
         return set()
 
-    texto = unicodedata.normalize(
-        "NFKD", str(descricao).casefold()
-    )
-
-    texto = "".join(
-        c for c in texto
-        if not unicodedata.combining(c)
-    )
+    texto = chave_normalizada(descricao)
 
     texto = re.sub(
         r"(requisitos e qualificacoes|informacoes adicionais|beneficios)",
-        ". ",
-        texto
+        ". ", texto
     )
+
+    ignorar = {
+        "saude",
+        "area de atuacao",
+        "atribuicoes inerentes a area de atuacao",
+        "atribuicoes inerentes",
+        "rotina",
+        "atividades",
+        "setor",
+        "empresa",
+        "area",
+        "funcao",
+        "cargo",
+        "dia a dia"
+    }
 
     achados = set()
 
     for resultado in PADRAO_COMPETENCIA.finditer(texto):
-        trecho = resultado.group(1).strip(" -()[]")
+        trecho = resultado.group(1)
 
-        for fragmento in re.split(r"[,;]", trecho):
-            fragmento = re.split(
-                r"\b(?:necessari[oa]s?|desejaveis?|obrigatori[oa]s?|preferencialmente)\b",
-                fragmento,
+        trecho = re.split(
+            r"\b(?:sera(?:o)?\s+(?:(?:um|uma)\s+)?diferencia(?:l|is)|"
+            r"para utilizacao|preferencialmente|desejaveis?|"
+            r"obrigatorios?|necessarios?)\b",
+            trecho,
+            maxsplit=1
+        )[0]
+
+        for parte in re.split(r"[,;]", trecho):
+            termo = " ".join(
+                parte.split()
+            ).strip(" -()[]")
+
+            termo = re.split(
+                r"\s+e\s+facilidade\b",
+                termo,
                 maxsplit=1
             )[0]
 
-            termo = " ".join(
-                fragmento.split()
+            termo = re.sub(
+                r"\s*\([^)]*$",
+                "",
+                termo
             ).strip(" -()[]")
 
-            palavras = termo.split()
-
-            if 4 <= len(termo) <= 70 and 1 <= len(palavras) <= 8:
+            if (
+                3 <= len(termo) <= 65
+                and 1 <= len(termo.split()) <= 7
+                and termo not in ignorar
+                and not termo.startswith((
+                    "atribuicoes inerentes",
+                    "atividades inerentes",
+                    "visao e valores",
+                    "especialmente "
+                ))
+                and not termo.endswith((
+                    "area de atuacao",
+                    "da empresa",
+                    "do cargo"
+                ))
+            ):
                 achados.add(termo)
 
     return achados
@@ -441,7 +506,7 @@ def calcular_competencias(df, limite=20):
 
     return {
         "com_descricao": com_descricao,
-        "sem_descricao": len(df) - com_descricao,
+        "sem_descricao": int(len(df) - com_descricao),
         "vagas_com_mencoes": com_mencoes,
         "ranking": [
             {
@@ -462,7 +527,9 @@ def calcular_formacao(df, limite=20):
     ausentes = sorted(necessarias.difference(df.columns))
 
     if ausentes:
-        raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
+        raise ValueError(
+            f"Colunas ausentes: {', '.join(ausentes)}"
+        )
 
     contador_cursos = Counter()
     exemplos = {}
@@ -496,7 +563,10 @@ def calcular_formacao(df, limite=20):
             .replace("", pd.NA)
         )
 
-        contagem = serie.fillna("Não informado").value_counts()
+        contagem = (
+            serie.fillna("Não informado")
+            .value_counts()
+        )
 
         return [
             {
@@ -524,7 +594,7 @@ def calcular_formacao(df, limite=20):
 
     return {
         "vagas_com_cursos": com_cursos,
-        "vagas_sem_cursos": len(df) - com_cursos,
+        "vagas_sem_cursos": int(len(df) - com_cursos),
         "cursos_distintos": len(contador_cursos),
         "ranking_cursos": ranking,
         "escolaridade": distribuicao("escolaridade"),
@@ -537,10 +607,14 @@ def calcular_temporal(df, referencia=None):
     ausentes = sorted(obrigatorias.difference(df.columns))
 
     if ausentes:
-        raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
+        raise ValueError(
+            f"Colunas ausentes: {', '.join(ausentes)}"
+        )
 
     hoje = (
-        pd.Timestamp.now().normalize()
+        pd.Timestamp(
+            datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+        )
         if referencia is None
         else pd.Timestamp(referencia).normalize()
     )
@@ -568,15 +642,18 @@ def calcular_temporal(df, referencia=None):
     )
 
     ultimos_7 = publicacoes.between(
-        hoje - pd.Timedelta(days=7), hoje
+        hoje - pd.Timedelta(days=7),
+        hoje
     )
 
     ultimos_30 = publicacoes.between(
-        hoje - pd.Timedelta(days=30), hoje
+        hoje - pd.Timedelta(days=30),
+        hoje
     )
 
     ate_7 = prazos.between(
-        hoje, hoje + pd.Timedelta(days=7)
+        hoje,
+        hoje + pd.Timedelta(days=7)
     )
 
     entre_8_e_30 = prazos.between(
@@ -618,192 +695,163 @@ def calcular_temporal(df, referencia=None):
         "prazo_8_a_30_dias": int(entre_8_e_30.sum()),
         "prazo_mais_30_dias": int(alem_30.sum()),
         "publicacoes_por_mes": [
-            {"mes": mes, "quantidade": int(qtd)}
+            {
+                "mes": mes,
+                "quantidade": int(qtd)
+            }
             for mes, qtd in meses.items()
         ],
         "cobertura_por_fonte": por_fonte
     }
 
 
+def gerar_dados_dashboard(df, salvar=True):
+    campos = [
+        "id_unico",
+        "titulo",
+        "empresa",
+        "cidade",
+        "estado",
+        "modalidade",
+        "salario_texto",
+        "bolsa_valor",
+        "bolsa_min",
+        "bolsa_max",
+        "descricao",
+        "url",
+        "fonte",
+        "cursos",
+        "escolaridade",
+        "experiencia",
+        "data_publicacao",
+        "prazo_inscricao",
+        "classificacao_estagio",
+        "compatibilidade_area",
+        "revisao_necessaria"
+    ]
+
+    disponiveis = [
+        campo for campo in campos
+        if campo in df.columns
+    ]
+
+    vagas = json.loads(
+        df[disponiveis].to_json(
+            orient="records",
+            force_ascii=False
+        )
+    )
+
+    for vaga, (_, linha) in zip(vagas, df.iterrows()):
+        vaga["fontes_origem"] = ler_fontes(
+            linha.get("fontes_origem"),
+            linha.get("fonte")
+        )
+
+        urls = linha.get("urls_origem")
+
+        try:
+            origens = (
+                json.loads(urls)
+                if pd.notna(urls) else []
+            )
+        except (ValueError, TypeError):
+            origens = []
+
+        if not isinstance(origens, list):
+            origens = []
+
+        url_principal = linha.get("url")
+
+        if pd.notna(url_principal) and str(url_principal).strip():
+            origens.insert(0, str(url_principal).strip())
+
+        vaga["urls_origem"] = list(dict.fromkeys(
+            str(url)
+            for url in origens
+            if isinstance(url, str) and url.strip()
+        ))
+
+    resultado = {
+        "metadados": {
+            "area": nome_area(df),
+            "gerado_em": datetime.now(
+                ZoneInfo("America/Sao_Paulo")
+            ).isoformat(timespec="seconds"),
+            "total_oportunidades": len(df),
+            "origem": "vagas_unicas.csv"
+        },
+        "resumo": calcular_resumo(df),
+        "localidades": calcular_localidades(df, limite=1000),
+        "modalidades": calcular_modalidades(df),
+        "empresas": calcular_empresas(df, limite=1000),
+        "bolsas": calcular_bolsas(df),
+        "competencias": calcular_competencias(df, limite=100),
+        "formacao": calcular_formacao(df, limite=1000),
+        "temporal": calcular_temporal(df),
+        "vagas": vagas
+    }
+
+    if salvar:
+        destino = PASTA_DADOS / "dashboard_dados.json"
+
+        destino.parent.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        destino.write_text(
+            json.dumps(
+                resultado,
+                ensure_ascii=False,
+                indent=2
+            ),
+            encoding="utf-8"
+        )
+
+        print(f"JSON do dashboard: {destino}")
+
+    return resultado
+
+
 if __name__ == "__main__":
     try:
         vagas = carregar_vagas()
-        resumo = calcular_resumo(vagas)
-        locais = calcular_localidades(vagas)
-        modalidades = calcular_modalidades(vagas)
-        empresas = calcular_empresas(vagas)
-        bolsas = calcular_bolsas(vagas)
-        competencias = calcular_competencias(vagas)
-        formacao = calcular_formacao(vagas)
-        temporal = calcular_temporal(vagas)
+        dados = gerar_dados_dashboard(vagas)
 
-        print("\nETAPA 8.1 - CARREGAMENTO")
-        print("Área:", nome_area(vagas))
-        print("Registros válidos:", len(vagas))
-
-        print("\nETAPA 8.2 - INDICADORES GERAIS")
-        print("Anúncios coletados:", resumo["anuncios"])
-        print("Oportunidades únicas:", resumo["oportunidades"])
+        print("\nETAPA 8.10 - DADOS PARA O DASHBOARD")
+        print("Área:", dados["metadados"]["area"])
+        print("Anúncios:", dados["resumo"]["anuncios"])
         print(
-            "Presentes em múltiplas fontes:",
-            resumo["oportunidades_multiplas_fontes"]
-        )
-
-        for fonte, quantidade in resumo["por_fonte"].items():
-            print(f"{fonte}: {quantidade}")
-
-        print("\nETAPA 8.3 - LOCALIDADES")
-
-        for item in locais["estados"][:5]:
-            print(
-                f"{item['estado']}: {item['quantidade']} "
-                f"({item['percentual']}%)"
-            )
-
-        for item in locais["cidades"][:5]:
-            print(
-                f"{item['cidade']}/{item['estado']}: "
-                f"{item['quantidade']}"
-            )
-
-        print("\nETAPA 8.4 - MODALIDADES")
-
-        for item in modalidades:
-            print(
-                f"{item['modalidade']}: "
-                f"{item['quantidade']} "
-                f"({item['percentual']}%)"
-            )
-
-        print("\nETAPA 8.5 - EMPRESAS")
-        print(
-            "Com empresa identificada:",
-            empresas["com_empresa_identificada"]
+            "Oportunidades únicas:",
+            dados["resumo"]["oportunidades"]
         )
         print(
-            "Sem empresa identificada:",
-            empresas["sem_empresa_identificada"]
-        )
-        print("Empresas distintas:", empresas["empresas_distintas"])
-
-        for item in empresas["ranking"]:
-            print(
-                f"{item['empresa']}: "
-                f"{item['quantidade']} "
-                f"({item['percentual']}%)"
-            )
-
-        print("\nETAPA 8.6 - BOLSAS")
-        print("Com valor numérico:", bolsas["com_valor"])
-        print("Fixo:", bolsas["valor_fixo"])
-        print("Em faixa:", bolsas["valor_em_faixa"])
-        print("A combinar:", bolsas["a_combinar"])
-        print("Não informado:", bolsas["nao_informado"])
-        print("Outros sem valor:", bolsas["outros_sem_valor"])
-        print(
-            "Média de referência:",
-            formatar_moeda(bolsas["media_referencia"])
+            "Empresas identificadas:",
+            dados["empresas"]["empresas_distintas"]
         )
         print(
-            "Mediana de referência:",
-            formatar_moeda(bolsas["mediana_referencia"])
+            "Com valor de bolsa:",
+            dados["bolsas"]["com_valor"]
         )
         print(
-            "Menor valor:",
-            formatar_moeda(bolsas["menor_valor_anunciado"])
+            "Com descrição:",
+            dados["competencias"]["com_descricao"]
         )
         print(
-            "Maior valor:",
-            formatar_moeda(bolsas["maior_valor_anunciado"])
-        )
-
-        for item in bolsas["distribuicao"]:
-            print(
-                f"{item['faixa']}: "
-                f"{item['quantidade']} "
-                f"({item['percentual']}%)"
-            )
-
-        print("\nETAPA 8.7 - COMPETÊNCIAS")
-        print("Com descrição:", competencias["com_descricao"])
-        print("Sem descrição:", competencias["sem_descricao"])
-        print("Com menções:", competencias["vagas_com_mencoes"])
-
-        for item in competencias["ranking"][:10]:
-            print(f"{item['termo']}: {item['vagas']} vagas")
-
-        print("\nETAPA 8.8 - FORMAÇÃO")
-        print("Com lista de cursos:", formacao["vagas_com_cursos"])
-        print("Sem lista de cursos:", formacao["vagas_sem_cursos"])
-        print("Cursos distintos:", formacao["cursos_distintos"])
-
-        print("\nTOP CURSOS")
-        for item in formacao["ranking_cursos"][:10]:
-            print(
-                f"{item['curso']}: "
-                f"{item['quantidade']} vagas"
-            )
-
-        print("\nESCOLARIDADE")
-        for item in formacao["escolaridade"]:
-            print(
-                f"{item['escolaridade']}: "
-                f"{item['quantidade']}"
-            )
-
-        print("\nEXPERIÊNCIA")
-        for item in formacao["experiencia"]:
-            print(
-                f"{item['experiencia']}: "
-                f"{item['quantidade']}"
-            )
-
-        print("\nETAPA 8.9 - ANÁLISE TEMPORAL")
-        print("Data de referência:", temporal["data_referencia"])
-        print("Com data de publicação:", temporal["com_publicacao"])
-        print("Sem data de publicação:", temporal["sem_publicacao"])
-        print(
-            "Publicadas nos últimos 7 dias:",
-            temporal["publicadas_ultimos_7_dias"]
+            "Com data de publicação:",
+            dados["temporal"]["com_publicacao"]
         )
         print(
-            "Publicadas nos últimos 30 dias:",
-            temporal["publicadas_ultimos_30_dias"]
+            "Registros enviados ao JSON:",
+            len(dados["vagas"])
         )
-        print("Com prazo informado:", temporal["com_prazo"])
-        print("Sem prazo informado:", temporal["sem_prazo"])
-        print("Prazo encerrado:", temporal["prazo_encerrado"])
-        print("Prazo termina hoje:", temporal["prazo_hoje"])
-        print(
-            "Prazo em até 7 dias:",
-            temporal["prazo_proximos_7_dias"]
-        )
-        print(
-            "Prazo entre 8 e 30 dias:",
-            temporal["prazo_8_a_30_dias"]
-        )
-        print(
-            "Prazo em mais de 30 dias:",
-            temporal["prazo_mais_30_dias"]
-        )
-
-        print("\nPUBLICAÇÕES POR MÊS")
-        for item in temporal["publicacoes_por_mes"]:
-            print(f"{item['mes']}: {item['quantidade']}")
-
-        print("\nCOBERTURA DE DATAS POR FONTE")
-        for item in temporal["cobertura_por_fonte"]:
-            print(
-                f"{item['fonte']}: "
-                f"{item['com_publicacao']}/{item['oportunidades']} publicações; "
-                f"{item['com_prazo']}/{item['oportunidades']} prazos"
-            )
 
     except (
         FileNotFoundError,
         ValueError,
         KeyError,
-        json.JSONDecodeError,
+        TypeError,
         pd.errors.EmptyDataError
     ) as erro:
         print(f"Erro na análise: {erro}")
