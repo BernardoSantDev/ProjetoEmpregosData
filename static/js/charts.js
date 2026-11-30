@@ -95,7 +95,7 @@ function opcoesComuns() {
                 borderColor: "#354c65",
                 callbacks: {
                     label(contexto) {
-                        const valor = contexto.parsed?.y ?? contexto.parsed?.x ?? contexto.parsed;
+                        const valor = contexto.raw;
                         return ` ${contexto.dataset.label || "Vagas"}: ${formatarNumero(valor)}`;
                     }
                 }

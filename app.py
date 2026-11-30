@@ -18,7 +18,9 @@ TRAVA_PESQUISA = Lock()
 ESTADO_PESQUISA = {
     "fase": "ocioso", "area": "", "opcao": "4",
     "mensagem": "Nenhuma nova pesquisa iniciada.",
-    "oportunidades": None, "iniciada_em": None
+    "oportunidades": None, "iniciada_em": None,
+    "etapa": "", "fonte": "", "progresso_atual": 0,
+    "progresso_total": 0, "vagas_salvas": 0
 }
 CAMPOS_ORDENACAO = {
     "titulo", "empresa", "cidade", "estado",
@@ -182,8 +184,14 @@ def opcoes_filtros():
 
 @app.route("/api/vagas")
 def listar_vagas():
-    pagina = request.args.get("pagina", default=1, type=int)
-    por_pagina = request.args.get("por_pagina", default=10, type=int)
+    pagina_texto = request.args.get("pagina", "1")
+    por_pagina_texto = request.args.get("por_pagina", "10")
+
+    try:
+        pagina = int(pagina_texto)
+        por_pagina = int(por_pagina_texto)
+    except (ValueError, TypeError):
+        return jsonify({"erro": "Parâmetros de paginação inválidos."}), 400
     ordenar_por = request.args.get("ordenar_por", default="titulo", type=str)
     ordem = request.args.get("ordem", default="asc", type=str)
 
@@ -227,15 +235,73 @@ def atualizar_estado(**campos):
         ESTADO_PESQUISA.update(campos)
 
 
+def receber_aviso_pesquisa(linha):
+    if linha.startswith("[FONTE]"):
+        fonte = linha.removeprefix("[FONTE]").strip()
+        atualizar_estado(
+            etapa=f"Coletando vagas — {fonte}",
+            fonte=fonte,
+            mensagem=f"Consultando anúncios da plataforma {fonte}...",
+            progresso_atual=0, progresso_total=0, vagas_salvas=0
+        )
+        return
+
+    if linha.startswith("[PROGRESSO]"):
+        try:
+            fonte, atual, total, salvas = (
+                linha.removeprefix("[PROGRESSO]").split("|", 3)
+            )
+            atual, total, salvas = int(atual), int(total), int(salvas)
+            if not (0 <= salvas <= atual <= total):
+                return
+        except (ValueError, TypeError):
+            return
+
+        atualizar_estado(
+            etapa=f"Coletando vagas — {fonte}",
+            fonte=fonte,
+            progresso_atual=atual,
+            progresso_total=total,
+            vagas_salvas=salvas,
+            mensagem=f"{atual} de {total} anúncios verificados"
+        )
+        return
+
+    if linha.startswith("[ETAPA]"):
+        etapa = linha.removeprefix("[ETAPA]").strip()
+        atualizar_estado(
+            etapa=etapa,
+            fonte="",
+            mensagem=etapa,
+            progresso_atual=0, progresso_total=0,
+            vagas_salvas=0
+        )
+        return
+
+    if linha.startswith("Pesquisando:"):
+        atualizar_estado(
+            mensagem=linha,
+            progresso_atual=0,
+            progresso_total=0
+        )
+        return
+
+    for prefixo in ("Total acumulado:", "Vagas únicas acumuladas:"):
+        if linha.startswith(prefixo):
+            try:
+                quantidade = int(linha.split(":", 1)[1].strip())
+            except ValueError:
+                return
+            atualizar_estado(vagas_salvas=quantidade)
+            return
+
+
 def executar_pesquisa_web(area, opcao):
     from pesquisa_web import executar_em_ambiente_isolado
 
     try:
-        def aviso(linha):
-            atualizar_estado(mensagem=linha.removeprefix("[ETAPA] "))
-
         resultado = executar_em_ambiente_isolado(
-            area, opcao, aviso, TRAVA_DADOS
+            area, opcao, receber_aviso_pesquisa, TRAVA_DADOS
         )
 
         falhas = [
@@ -249,12 +315,20 @@ def executar_pesquisa_web(area, opcao):
 
         atualizar_estado(
             fase="concluido",
+            etapa="Pesquisa concluída",
+            fonte="",
+            progresso_atual=0,
+            progresso_total=0,
             oportunidades=resultado["oportunidades"],
             mensagem=mensagem
         )
     except Exception as erro:
         atualizar_estado(
             fase="erro",
+            etapa="Erro na pesquisa",
+            fonte="",
+            progresso_atual=0,
+            progresso_total=0,
             mensagem="A pesquisa falhou. Os dados anteriores foram preservados. " + str(erro)[-400:]
         )
 
@@ -304,6 +378,11 @@ def iniciar_pesquisa():
             "opcao": opcao,
             "mensagem": "Preparando a coleta...",
             "oportunidades": None,
+            "etapa": "Preparando a pesquisa",
+            "fonte": "",
+            "progresso_atual": 0,
+            "progresso_total": 0,
+            "vagas_salvas": 0,
             "iniciada_em": datetime.now().isoformat(timespec="seconds")
         })
 
