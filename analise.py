@@ -137,11 +137,39 @@ def calcular_localidades(df, limite=10):
     }
 
 
+def calcular_modalidades(df):
+    if "modalidade" not in df.columns:
+        raise ValueError("Coluna ausente: modalidade")
+
+    modalidades = (
+        df["modalidade"]
+        .astype("string")
+        .str.strip()
+        .replace("", pd.NA)
+        .fillna("Não informado")
+    )
+
+    if modalidades.empty:
+        return []
+
+    contagens = modalidades.value_counts(dropna=False)
+
+    return [
+        {
+            "modalidade": str(nome),
+            "quantidade": int(qtd),
+            "percentual": round(qtd / len(df) * 100, 1)
+        }
+        for nome, qtd in contagens.items()
+    ]
+
+
 if __name__ == "__main__":
     try:
         vagas = carregar_vagas()
         resumo = calcular_resumo(vagas)
         locais = calcular_localidades(vagas)
+        modalidades = calcular_modalidades(vagas)
 
         print("\nETAPA 8.1 - CARREGAMENTO")
         print("Área:", nome_area(vagas))
@@ -159,7 +187,6 @@ if __name__ == "__main__":
             print(f"{fonte}: {quantidade}")
 
         print("\nETAPA 8.3 - LOCALIDADES")
-
         print("Top 5 estados:")
 
         for item in locais["estados"][:5]:
@@ -174,6 +201,15 @@ if __name__ == "__main__":
             print(
                 f"{item['cidade']}/{item['estado']}: "
                 f"{item['quantidade']}"
+            )
+
+        print("\nETAPA 8.4 - MODALIDADES")
+
+        for item in modalidades:
+            print(
+                f"{item['modalidade']}: "
+                f"{item['quantidade']} "
+                f"({item['percentual']}%)"
             )
 
     except (FileNotFoundError, ValueError, KeyError, pd.errors.EmptyDataError) as erro:
