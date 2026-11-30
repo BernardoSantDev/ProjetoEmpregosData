@@ -2,6 +2,9 @@ from pathlib import Path
 import json
 import unicodedata
 from math import ceil
+from datetime import datetime
+from threading import Thread, Lock, RLock
+from urllib.parse import urlsplit
 from flask import Flask, jsonify, request, render_template
 
 app = Flask(__name__)
@@ -10,6 +13,13 @@ app.json.ensure_ascii = False
 PASTA_DADOS = Path(__file__).resolve().parent / "dados"
 ARQUIVO_CSV = PASTA_DADOS / "vagas_unicas.csv"
 ARQUIVO_JSON = PASTA_DADOS / "dashboard_dados.json"
+TRAVA_DADOS = RLock()
+TRAVA_PESQUISA = Lock()
+ESTADO_PESQUISA = {
+    "fase": "ocioso", "area": "", "opcao": "4",
+    "mensagem": "Nenhuma nova pesquisa iniciada.",
+    "oportunidades": None, "iniciada_em": None
+}
 CAMPOS_ORDENACAO = {
     "titulo", "empresa", "cidade", "estado",
     "modalidade", "fonte", "bolsa_valor"
@@ -17,27 +27,28 @@ CAMPOS_ORDENACAO = {
 
 
 def carregar_dados():
-    if not ARQUIVO_CSV.exists():
-        raise FileNotFoundError(
-            "Arquivo vagas_unicas.csv não encontrado. Execute a pesquisa no main.py."
+    with TRAVA_DADOS:
+        if not ARQUIVO_CSV.exists():
+            raise FileNotFoundError(
+                "Arquivo vagas_unicas.csv não encontrado. Execute uma pesquisa no main.py."
+            )
+
+        desatualizado = (
+            not ARQUIVO_JSON.exists()
+            or ARQUIVO_CSV.stat().st_mtime_ns > ARQUIVO_JSON.stat().st_mtime_ns
         )
 
-    desatualizado = (
-        not ARQUIVO_JSON.exists()
-        or ARQUIVO_CSV.stat().st_mtime_ns > ARQUIVO_JSON.stat().st_mtime_ns
-    )
+        if desatualizado:
+            from analise import carregar_vagas, gerar_dados_dashboard
+            gerar_dados_dashboard(carregar_vagas(), salvar=True)
 
-    if desatualizado:
-        from analise import carregar_vagas, gerar_dados_dashboard
-        gerar_dados_dashboard(carregar_vagas(), salvar=True)
+        with ARQUIVO_JSON.open("r", encoding="utf-8") as arquivo:
+            dados = json.load(arquivo)
 
-    with ARQUIVO_JSON.open("r", encoding="utf-8") as arquivo:
-        dados = json.load(arquivo)
+        if not isinstance(dados, dict) or not isinstance(dados.get("vagas"), list):
+            raise ValueError("Formato inválido em dashboard_dados.json.")
 
-    if not isinstance(dados, dict) or not isinstance(dados.get("vagas"), list):
-        raise ValueError("Formato inválido em dashboard_dados.json.")
-
-    return dados
+        return dados
 
 
 def normalizar(valor):
@@ -209,6 +220,100 @@ def listar_vagas():
 @app.route("/api/dados")
 def dados_completos():
     return jsonify(carregar_dados())
+
+
+def atualizar_estado(**campos):
+    with TRAVA_PESQUISA:
+        ESTADO_PESQUISA.update(campos)
+
+
+def executar_pesquisa_web(area, opcao):
+    from pesquisa_web import executar_em_ambiente_isolado
+
+    try:
+        def aviso(linha):
+            atualizar_estado(mensagem=linha.removeprefix("[ETAPA] "))
+
+        resultado = executar_em_ambiente_isolado(
+            area, opcao, aviso, TRAVA_DADOS
+        )
+
+        falhas = [
+            nome for nome, qtd in resultado["fontes"].items()
+            if qtd is None
+        ]
+
+        mensagem = f"Pesquisa concluída: {resultado['oportunidades']} oportunidades."
+        if falhas:
+            mensagem += " Fontes com erro: " + ", ".join(falhas) + "."
+
+        atualizar_estado(
+            fase="concluido",
+            oportunidades=resultado["oportunidades"],
+            mensagem=mensagem
+        )
+    except Exception as erro:
+        atualizar_estado(
+            fase="erro",
+            mensagem="A pesquisa falhou. Os dados anteriores foram preservados. " + str(erro)[-400:]
+        )
+
+
+@app.route("/api/pesquisa/status", methods=["GET"])
+def status_pesquisa():
+    with TRAVA_PESQUISA:
+        return jsonify(dict(ESTADO_PESQUISA))
+
+
+@app.route("/api/pesquisa", methods=["POST"])
+def iniciar_pesquisa():
+    origem = request.headers.get("Origin")
+
+    if origem:
+        origem_url = urlsplit(origem)
+        destino_url = urlsplit(request.host_url)
+
+        if (origem_url.scheme, origem_url.netloc) != (destino_url.scheme, destino_url.netloc):
+            return jsonify({"erro": "Origem da solicitação não permitida."}), 403
+
+    if not request.is_json:
+        return jsonify({"erro": "Envie um JSON válido."}), 415
+
+    entrada = request.get_json(silent=True)
+
+    if not isinstance(entrada, dict):
+        return jsonify({"erro": "Dados inválidos."}), 400
+
+    area = str(entrada.get("area") or "").strip()
+    opcao = str(entrada.get("opcao") or "4").strip()
+
+    if (
+        not 2 <= len(area) <= 80
+        or any(ord(caractere) < 32 for caractere in area)
+        or opcao not in {"1", "2", "3", "4"}
+    ):
+        return jsonify({"erro": "Informe uma área válida e uma opção de fonte entre 1 e 4."}), 400
+
+    with TRAVA_PESQUISA:
+        if ESTADO_PESQUISA["fase"] == "executando":
+            return jsonify({"erro": "Já existe uma pesquisa em andamento."}), 409
+
+        ESTADO_PESQUISA.update({
+            "fase": "executando",
+            "area": area,
+            "opcao": opcao,
+            "mensagem": "Preparando a coleta...",
+            "oportunidades": None,
+            "iniciada_em": datetime.now().isoformat(timespec="seconds")
+        })
+
+    Thread(
+        target=executar_pesquisa_web,
+        args=(area, opcao),
+        daemon=True
+    ).start()
+
+    return jsonify({"mensagem": "Pesquisa iniciada.", "area": area}), 202
 
 
 if __name__ == "__main__":

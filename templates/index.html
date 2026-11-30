@@ -19,6 +19,7 @@
             </div>
 
             <nav class="sidebar-nav" aria-label="Seções do dashboard">
+                <a href="#nova-pesquisa">Nova pesquisa</a>
                 <a href="#visao-geral">Visão geral</a>
                 <a href="#distribuicao">Distribuição</a>
                 <a href="#empresas">Empresas</a>
@@ -46,6 +47,35 @@
                     </time>
                 </div>
             </header>
+
+            <section class="pesquisa-nova" id="nova-pesquisa" aria-labelledby="titulo-nova-pesquisa">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Atualizar a base</p>
+                        <h2 id="titulo-nova-pesquisa">Pesquisar novos estágios</h2>
+                    </div>
+                </div>
+                <div class="panel pesquisa-panel">
+                    <form id="formNovaPesquisa" class="pesquisa-form">
+                        <label>
+                            Área ou curso
+                            <input id="areaNovaPesquisa" name="area" type="text" minlength="2" maxlength="80" placeholder="Ex.: Administração, Engenharia, Dados..." autocomplete="off" required>
+                        </label>
+                        <label>
+                            Fontes de dados
+                            <select id="fontesNovaPesquisa" name="opcao">
+                                <option value="4">Todas as plataformas</option>
+                                <option value="1">Somente Gupy</option>
+                                <option value="2">Somente InfoJobs</option>
+                                <option value="3">Somente Super Estágios</option>
+                            </select>
+                        </label>
+                        <button class="pesquisa-botao" type="submit" id="iniciarNovaPesquisa">Pesquisar vagas</button>
+                    </form>
+                    <p class="pesquisa-status" id="statusNovaPesquisa" role="status" aria-live="polite">Digite uma área para iniciar uma nova coleta.</p>
+                    <p class="panel-note">A pesquisa atual continuará disponível até a nova coleta e análise terminarem com sucesso. Uma busca pode levar alguns minutos.</p>
+                </div>
+            </section>
 
             <section id="visao-geral" aria-labelledby="titulo-geral">
                 <div class="section-heading">
@@ -363,5 +393,6 @@
     <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
     <script defer src="{{ url_for('static', filename='js/charts.js') }}"></script>
     <script defer src="{{ url_for('static', filename='js/table.js') }}"></script>
+    <script defer src="{{ url_for('static', filename='js/search.js') }}"></script>
 </body>
 </html>
