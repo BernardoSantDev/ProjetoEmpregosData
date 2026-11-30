@@ -4,7 +4,7 @@ import json
 import unicodedata
 from math import ceil
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, render_template
 
 
 app = Flask(__name__)
@@ -40,7 +40,9 @@ def carregar_dados():
 
 
 def normalizar(valor):
-    texto = unicodedata.normalize("NFKD", str(valor or "").casefold())
+    texto = unicodedata.normalize(
+        "NFKD", str(valor or "").casefold()
+    )
 
     return "".join(
         caractere for caractere in texto
@@ -112,23 +114,8 @@ def json_invalido(erro):
 
 @app.route("/")
 def inicio():
-    return """<!doctype html>
-<html lang="pt-BR">
-<head>
-<meta charset="utf-8">
-<title>Observatório de Estágios</title>
-</head>
-<body>
-<h1>Observatório de Estágios</h1>
-<p>Backend Flask ativo. O dashboard visual será desenvolvido na próxima etapa.</p>
-<p>
-<a href="/api/status">Status</a> |
-<a href="/api/indicadores">Indicadores</a> |
-<a href="/api/vagas">Vagas</a> |
-<a href="/api/dados">Dados completos</a>
-</p>
-</body>
-</html>"""
+    dados = carregar_dados()
+    return render_template("index.html", dados=dados)
 
 
 @app.route("/api/status")
