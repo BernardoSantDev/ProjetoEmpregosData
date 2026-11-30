@@ -93,10 +93,55 @@ def calcular_resumo(df):
     }
 
 
+def calcular_localidades(df, limite=10):
+    necessarias = {"cidade", "estado"}
+    ausentes = sorted(necessarias.difference(df.columns))
+
+    if ausentes:
+        raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
+
+    dados = df[["cidade", "estado"]].copy()
+
+    for coluna in dados.columns:
+        dados[coluna] = (
+            dados[coluna]
+            .astype("string")
+            .str.strip()
+            .replace("", pd.NA)
+            .fillna("Não informado")
+        )
+
+    def agrupar(colunas):
+        if dados.empty:
+            return []
+
+        tabela = (
+            dados.groupby(colunas, dropna=False)
+            .size()
+            .reset_index(name="quantidade")
+            .sort_values(
+                ["quantidade", *colunas],
+                ascending=[False] + [True] * len(colunas)
+            )
+        )
+
+        tabela["percentual"] = (
+            100 * tabela["quantidade"] / len(df)
+        ).round(1)
+
+        return tabela.head(limite).to_dict("records")
+
+    return {
+        "estados": agrupar(["estado"]),
+        "cidades": agrupar(["cidade", "estado"])
+    }
+
+
 if __name__ == "__main__":
     try:
         vagas = carregar_vagas()
         resumo = calcular_resumo(vagas)
+        locais = calcular_localidades(vagas)
 
         print("\nETAPA 8.1 - CARREGAMENTO")
         print("Área:", nome_area(vagas))
@@ -112,6 +157,24 @@ if __name__ == "__main__":
 
         for fonte, quantidade in resumo["por_fonte"].items():
             print(f"{fonte}: {quantidade}")
+
+        print("\nETAPA 8.3 - LOCALIDADES")
+
+        print("Top 5 estados:")
+
+        for item in locais["estados"][:5]:
+            print(
+                f"{item['estado']}: {item['quantidade']} "
+                f"({item['percentual']}%)"
+            )
+
+        print("Top 5 cidades:")
+
+        for item in locais["cidades"][:5]:
+            print(
+                f"{item['cidade']}/{item['estado']}: "
+                f"{item['quantidade']}"
+            )
 
     except (FileNotFoundError, ValueError, KeyError, pd.errors.EmptyDataError) as erro:
         print(f"Erro na análise: {erro}")
