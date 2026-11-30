@@ -1,8 +1,10 @@
 
 from pathlib import Path
 import json
+import re
 import unicodedata
 from collections import Counter
+
 import pandas as pd
 
 PASTA_DADOS = Path(__file__).resolve().parent / "dados"
@@ -31,12 +33,12 @@ def carregar_vagas():
         raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
 
     if df["id_unico"].isna().any() or df["id_unico"].duplicated().any():
-        raise ValueError("Identificadores ausentes ou duplicados.")
+        raise ValueError("Identificadores únicos ausentes ou duplicados.")
 
     areas = df["area_pesquisada"].dropna().astype(str).str.strip()
 
     if areas[areas.ne("")].nunique() > 1:
-        raise ValueError("O CSV reúne mais de uma área.")
+        raise ValueError("O CSV reúne mais de uma área de pesquisa.")
 
     return df
 
@@ -53,11 +55,14 @@ def ler_fontes(valor, fonte_padrao):
     if pd.notna(valor):
         try:
             dados = json.loads(str(valor))
+
             if isinstance(dados, list):
                 fontes = [
-                    str(x).strip() for x in dados
+                    str(x).strip()
+                    for x in dados
                     if str(x).strip()
                 ]
+
         except (ValueError, TypeError):
             pass
 
@@ -72,19 +77,24 @@ def calcular_resumo(df):
     multiplas_fontes = 0
 
     for _, vaga in df.iterrows():
-        fontes = ler_fontes(vaga["fontes_origem"], vaga["fonte"])
+        fontes = ler_fontes(
+            vaga["fontes_origem"],
+            vaga["fonte"]
+        )
+
         anuncios_por_fonte.update(fontes)
 
         if len(fontes) > 1:
             multiplas_fontes += 1
 
     anuncios = pd.to_numeric(
-        df["qtd_anuncios"], errors="coerce"
+        df["qtd_anuncios"],
+        errors="coerce"
     ).fillna(1).clip(lower=1)
 
     return {
         "area": nome_area(df),
-        "oportunidades": len(df),
+        "oportunidades": int(len(df)),
         "anuncios": int(anuncios.sum()),
         "oportunidades_multiplas_fontes": multiplas_fontes,
         "por_fonte": dict(anuncios_por_fonte.most_common())
@@ -102,8 +112,11 @@ def calcular_localidades(df, limite=10):
 
     for coluna in dados.columns:
         dados[coluna] = (
-            dados[coluna].astype("string").str.strip()
-            .replace("", pd.NA).fillna("Não informado")
+            dados[coluna]
+            .astype("string")
+            .str.strip()
+            .replace("", pd.NA)
+            .fillna("Não informado")
         )
 
     def agrupar(colunas):
@@ -137,8 +150,11 @@ def calcular_modalidades(df):
         raise ValueError("Coluna ausente: modalidade")
 
     modalidades = (
-        df["modalidade"].astype("string").str.strip()
-        .replace("", pd.NA).fillna("Não informado")
+        df["modalidade"]
+        .astype("string")
+        .str.strip()
+        .replace("", pd.NA)
+        .fillna("Não informado")
     )
 
     if modalidades.empty:
@@ -160,9 +176,13 @@ def chave_normalizada(valor):
     if pd.isna(valor):
         return ""
 
-    texto = unicodedata.normalize("NFKD", str(valor).casefold())
+    texto = unicodedata.normalize(
+        "NFKD", str(valor).casefold()
+    )
+
     texto = "".join(
-        c for c in texto if not unicodedata.combining(c)
+        c for c in texto
+        if not unicodedata.combining(c)
     )
 
     return " ".join(texto.split())
@@ -179,7 +199,13 @@ def calcular_empresas(df, limite=10):
         "sigilosa", "nao divulgada", "a divulgar"
     }
 
-    nomes = df["empresa"].astype("string").fillna("").str.strip()
+    nomes = (
+        df["empresa"]
+        .astype("string")
+        .fillna("")
+        .str.strip()
+    )
+
     chaves = nomes.map(chave_normalizada)
     identificado = ~chaves.isin(genericas)
 
@@ -232,9 +258,15 @@ def calcular_bolsas(df):
     if ausentes:
         raise ValueError(f"Colunas ausentes: {', '.join(ausentes)}")
 
-    valor = pd.to_numeric(df["bolsa_valor"], errors="coerce")
-    minimo = pd.to_numeric(df["bolsa_min"], errors="coerce")
-    maximo = pd.to_numeric(df["bolsa_max"], errors="coerce")
+    valor = pd.to_numeric(
+        df["bolsa_valor"], errors="coerce"
+    )
+    minimo = pd.to_numeric(
+        df["bolsa_min"], errors="coerce"
+    )
+    maximo = pd.to_numeric(
+        df["bolsa_max"], errors="coerce"
+    )
 
     valor = valor.where(valor > 0)
     minimo = minimo.where(minimo > 0)
@@ -247,9 +279,11 @@ def calcular_bolsas(df):
     )
 
     referencia = valor.copy()
+
     referencia = referencia.fillna(
         minimo.where(minimo.eq(maximo))
     )
+
     referencia = referencia.where(
         ~eh_faixa, (minimo + maximo) / 2
     )
@@ -344,6 +378,99 @@ def formatar_moeda(valor):
     )
 
 
+PADRAO_COMPETENCIA = re.compile(
+    r"\b(?:conhecimentos?\s+(?:basicos?\s+)?(?:em|de|sobre)|"
+    r"dominio\s+(?:de|em)|experiencia\s+(?:previa\s+)?(?:com|em|na|no)|"
+    r"familiaridade\s+(?:com|em)|habilidades?\s+(?:com|em|para)|"
+    r"nocoes\s+(?:de|em)|proficiencia\s+(?:em|com)|"
+    r"vivencia\s+(?:em|com))\s+([^.;:!?\n]{3,100})",
+    flags=re.IGNORECASE
+)
+
+
+def extrair_competencias(descricao):
+    if pd.isna(descricao) or not str(descricao).strip():
+        return set()
+
+    texto = unicodedata.normalize(
+        "NFKD", str(descricao).casefold()
+    )
+
+    texto = "".join(
+        c for c in texto
+        if not unicodedata.combining(c)
+    )
+
+    texto = re.sub(
+        r"(requisitos e qualificacoes|informacoes adicionais|beneficios)",
+        ". ",
+        texto
+    )
+
+    achados = set()
+
+    for resultado in PADRAO_COMPETENCIA.finditer(texto):
+        trecho = resultado.group(1).strip(" -()[]")
+
+        for fragmento in re.split(r"[,;]", trecho):
+            fragmento = re.split(
+                r"\b(?:necessari[oa]s?|desejaveis?|obrigatori[oa]s?|preferencialmente)\b",
+                fragmento,
+                maxsplit=1
+            )[0]
+
+            termo = " ".join(
+                fragmento.split()
+            ).strip(" -()[]")
+
+            palavras = termo.split()
+
+            if 4 <= len(termo) <= 70 and 1 <= len(palavras) <= 8:
+                achados.add(termo)
+
+    return achados
+
+
+def calcular_competencias(df, limite=20):
+    if "descricao" not in df.columns:
+        raise ValueError("Coluna ausente: descricao")
+
+    descricoes = (
+        df["descricao"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+    )
+
+    com_descricao = int(descricoes.ne("").sum())
+    frequencias = Counter()
+    com_mencoes = 0
+
+    for descricao in descricoes:
+        termos = extrair_competencias(descricao)
+        frequencias.update(termos)
+
+        if termos:
+            com_mencoes += 1
+
+    return {
+        "com_descricao": com_descricao,
+        "sem_descricao": len(df) - com_descricao,
+        "vagas_com_mencoes": com_mencoes,
+        "ranking": [
+            {
+                "termo": termo,
+                "vagas": qtd,
+                "percentual": (
+                    round(100 * qtd / com_descricao, 1)
+                    if com_descricao else 0
+                )
+            }
+            for termo, qtd in frequencias.most_common(limite)
+        ]
+    }
+
+
 if __name__ == "__main__":
     try:
         vagas = carregar_vagas()
@@ -352,6 +479,7 @@ if __name__ == "__main__":
         modalidades = calcular_modalidades(vagas)
         empresas = calcular_empresas(vagas)
         bolsas = calcular_bolsas(vagas)
+        competencias = calcular_competencias(vagas)
 
         print("\nETAPA 8.1 - CARREGAMENTO")
         print("Área:", nome_area(vagas))
@@ -386,8 +514,7 @@ if __name__ == "__main__":
 
         for item in modalidades:
             print(
-                f"{item['modalidade']}: "
-                f"{item['quantidade']} "
+                f"{item['modalidade']}: {item['quantidade']} "
                 f"({item['percentual']}%)"
             )
 
@@ -400,15 +527,11 @@ if __name__ == "__main__":
             "Sem empresa identificada:",
             empresas["sem_empresa_identificada"]
         )
-        print(
-            "Empresas distintas:",
-            empresas["empresas_distintas"]
-        )
+        print("Empresas distintas:", empresas["empresas_distintas"])
 
         for item in empresas["ranking"]:
             print(
-                f"{item['empresa']}: "
-                f"{item['quantidade']} "
+                f"{item['empresa']}: {item['quantidade']} "
                 f"({item['percentual']}%)"
             )
 
@@ -438,9 +561,18 @@ if __name__ == "__main__":
 
         for item in bolsas["distribuicao"]:
             print(
-                f"{item['faixa']}: "
-                f"{item['quantidade']} "
+                f"{item['faixa']}: {item['quantidade']} "
                 f"({item['percentual']}%)"
+            )
+
+        print("\nETAPA 8.7 - COMPETÊNCIAS")
+        print("Com descrição:", competencias["com_descricao"])
+        print("Sem descrição:", competencias["sem_descricao"])
+        print("Com menções:", competencias["vagas_com_mencoes"])
+
+        for item in competencias["ranking"][:10]:
+            print(
+                f"{item['termo']}: {item['vagas']} vagas"
             )
 
     except (FileNotFoundError, ValueError, KeyError, pd.errors.EmptyDataError) as erro:
