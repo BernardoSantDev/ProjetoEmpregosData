@@ -1,6 +1,7 @@
 
 from pathlib import Path
 import json
+import unicodedata
 from collections import Counter
 import pandas as pd
 
@@ -35,7 +36,7 @@ def carregar_vagas():
     areas = df["area_pesquisada"].dropna().astype(str).str.strip()
 
     if areas[areas.ne("")].nunique() > 1:
-        raise ValueError("O CSV reúne mais de uma área de pesquisa.")
+        raise ValueError("O CSV reúne mais de uma área.")
 
     return df
 
@@ -71,10 +72,7 @@ def calcular_resumo(df):
     multiplas_fontes = 0
 
     for _, vaga in df.iterrows():
-        fontes = ler_fontes(
-            vaga["fontes_origem"], vaga["fonte"]
-        )
-
+        fontes = ler_fontes(vaga["fontes_origem"], vaga["fonte"])
         anuncios_por_fonte.update(fontes)
 
         if len(fontes) > 1:
@@ -104,11 +102,8 @@ def calcular_localidades(df, limite=10):
 
     for coluna in dados.columns:
         dados[coluna] = (
-            dados[coluna]
-            .astype("string")
-            .str.strip()
-            .replace("", pd.NA)
-            .fillna("Não informado")
+            dados[coluna].astype("string").str.strip()
+            .replace("", pd.NA).fillna("Não informado")
         )
 
     def agrupar(colunas):
@@ -142,11 +137,8 @@ def calcular_modalidades(df):
         raise ValueError("Coluna ausente: modalidade")
 
     modalidades = (
-        df["modalidade"]
-        .astype("string")
-        .str.strip()
-        .replace("", pd.NA)
-        .fillna("Não informado")
+        df["modalidade"].astype("string").str.strip()
+        .replace("", pd.NA).fillna("Não informado")
     )
 
     if modalidades.empty:
@@ -158,10 +150,75 @@ def calcular_modalidades(df):
         {
             "modalidade": str(nome),
             "quantidade": int(qtd),
-            "percentual": round(qtd / len(df) * 100, 1)
+            "percentual": round(100 * qtd / len(df), 1)
         }
         for nome, qtd in contagens.items()
     ]
+
+
+def chave_normalizada(valor):
+    if pd.isna(valor):
+        return ""
+
+    texto = unicodedata.normalize("NFKD", str(valor).casefold())
+    texto = "".join(
+        c for c in texto if not unicodedata.combining(c)
+    )
+
+    return " ".join(texto.split())
+
+
+def calcular_empresas(df, limite=10):
+    if "empresa" not in df.columns:
+        raise ValueError("Coluna ausente: empresa")
+
+    genericas = {
+        "", "confidencial", "empresa confidencial",
+        "pagina de carreira", "nao informado",
+        "nao informada", "empresa nao informada",
+        "sigilosa", "nao divulgada", "a divulgar"
+    }
+
+    nomes = df["empresa"].astype("string").fillna("").str.strip()
+    chaves = nomes.map(chave_normalizada)
+    identificado = ~chaves.isin(genericas)
+
+    conhecidos = pd.DataFrame({
+        "chave": chaves[identificado],
+        "empresa": nomes[identificado]
+    })
+
+    if conhecidos.empty:
+        return {
+            "com_empresa_identificada": 0,
+            "sem_empresa_identificada": len(df),
+            "empresas_distintas": 0,
+            "ranking": []
+        }
+
+    tabela = (
+        conhecidos.groupby("chave", sort=False)
+        .agg(
+            quantidade=("empresa", "size"),
+            empresa=("empresa", "first")
+        )
+        .reset_index(drop=True)
+        .sort_values(
+            ["quantidade", "empresa"],
+            ascending=[False, True]
+        )
+    )
+
+    tabela["percentual"] = (
+        100 * tabela["quantidade"] / len(df)
+    ).round(1)
+
+    return {
+        "com_empresa_identificada": int(identificado.sum()),
+        "sem_empresa_identificada": int((~identificado).sum()),
+        "empresas_distintas": len(tabela),
+        "ranking": tabela.head(limite).to_dict("records")
+    }
 
 
 if __name__ == "__main__":
@@ -170,6 +227,7 @@ if __name__ == "__main__":
         resumo = calcular_resumo(vagas)
         locais = calcular_localidades(vagas)
         modalidades = calcular_modalidades(vagas)
+        empresas = calcular_empresas(vagas)
 
         print("\nETAPA 8.1 - CARREGAMENTO")
         print("Área:", nome_area(vagas))
@@ -187,15 +245,12 @@ if __name__ == "__main__":
             print(f"{fonte}: {quantidade}")
 
         print("\nETAPA 8.3 - LOCALIDADES")
-        print("Top 5 estados:")
 
         for item in locais["estados"][:5]:
             print(
                 f"{item['estado']}: {item['quantidade']} "
                 f"({item['percentual']}%)"
             )
-
-        print("Top 5 cidades:")
 
         for item in locais["cidades"][:5]:
             print(
@@ -207,8 +262,27 @@ if __name__ == "__main__":
 
         for item in modalidades:
             print(
-                f"{item['modalidade']}: "
-                f"{item['quantidade']} "
+                f"{item['modalidade']}: {item['quantidade']} "
+                f"({item['percentual']}%)"
+            )
+
+        print("\nETAPA 8.5 - EMPRESAS")
+        print(
+            "Com empresa identificada:",
+            empresas["com_empresa_identificada"]
+        )
+        print(
+            "Sem empresa identificada:",
+            empresas["sem_empresa_identificada"]
+        )
+        print(
+            "Empresas distintas:",
+            empresas["empresas_distintas"]
+        )
+
+        for item in empresas["ranking"]:
+            print(
+                f"{item['empresa']}: {item['quantidade']} "
                 f"({item['percentual']}%)"
             )
 
