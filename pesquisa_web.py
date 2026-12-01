@@ -71,6 +71,14 @@ def executar_pipeline(area, opcao):
 
 def publicar_resultados(temporario, trava):
     origem = temporario / "dados"
+    obrigatorios = ("vagas_unicas.csv", "dashboard_dados.json")
+
+    ausentes = [nome for nome in obrigatorios if not (origem / nome).is_file()]
+    if ausentes:
+        raise FileNotFoundError(
+            "Resultado incompleto: " + ", ".join(ausentes)
+        )
+
     destino = BASE / "dados"
     destino.mkdir(parents=True, exist_ok=True)
     preparados = []
@@ -121,6 +129,7 @@ def executar_em_ambiente_isolado(area, opcao, aviso, trava):
 
         ambiente = os.environ.copy()
         ambiente["PYTHONIOENCODING"] = "utf-8"
+        ambiente["OBSERVATORIO_WEB"] = "1"
         ultimas_linhas = deque(maxlen=8)
         resumo = {}
 

@@ -28,12 +28,73 @@ CAMPOS_ORDENACAO = {
 }
 
 
+def dados_iniciais():
+    return {
+        "metadados": {
+            "area": "Nenhuma pesquisa realizada",
+            "gerado_em": "",
+            "total_oportunidades": 0,
+            "origem": ""
+        },
+        "resumo": {
+            "area": "Nenhuma pesquisa realizada",
+            "oportunidades": 0,
+            "anuncios": 0,
+            "oportunidades_multiplas_fontes": 0,
+            "por_fonte": {}
+        },
+        "localidades": {"estados": [], "cidades": []},
+        "modalidades": [],
+        "empresas": {
+            "com_empresa_identificada": 0,
+            "sem_empresa_identificada": 0,
+            "empresas_distintas": 0,
+            "ranking": []
+        },
+        "bolsas": {
+            "total": 0,
+            "com_valor": 0,
+            "valor_fixo": 0,
+            "valor_em_faixa": 0,
+            "a_combinar": 0,
+            "nao_informado": 0,
+            "outros_sem_valor": 0,
+            "media_referencia": None,
+            "mediana_referencia": None,
+            "menor_valor_anunciado": None,
+            "maior_valor_anunciado": None,
+            "distribuicao": []
+        },
+        "competencias": {
+            "com_descricao": 0,
+            "sem_descricao": 0,
+            "vagas_com_mencoes": 0,
+            "ranking": []
+        },
+        "formacao": {
+            "vagas_com_cursos": 0,
+            "vagas_sem_cursos": 0,
+            "cursos_distintos": 0,
+            "ranking_cursos": [],
+            "escolaridade": [],
+            "experiencia": []
+        },
+        "temporal": {
+            "com_publicacao": 0,
+            "sem_publicacao": 0,
+            "com_prazo": 0,
+            "sem_prazo": 0,
+            "publicacoes_por_mes": [],
+            "cobertura_por_fonte": []
+        },
+        "vagas": []
+    }
+
+
 def carregar_dados():
     with TRAVA_DADOS:
         if not ARQUIVO_CSV.exists():
-            raise FileNotFoundError(
-                "Arquivo vagas_unicas.csv não encontrado. Execute uma pesquisa no main.py."
-            )
+            return dados_iniciais()
 
         desatualizado = (
             not ARQUIVO_JSON.exists()
