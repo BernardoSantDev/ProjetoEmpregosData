@@ -13,7 +13,7 @@ except ModuleNotFoundError as erro:
     FLASK_DISPONIVEL = False
 
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[1]
 
 
 def arquivo_projeto(caminho):

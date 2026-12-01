@@ -9,12 +9,15 @@ import tempfile
 import shutil
 import io
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from app import app
 from analise import carregar_vagas, gerar_dados_dashboard
 import deduplicar
 
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[1]
 PASTA_DADOS = BASE / "dados"
 REPETICOES = 15
 
