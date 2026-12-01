@@ -8,6 +8,14 @@ O projeto foi desenvolvido para trabalhar com **diferentes áreas de formação*
 
 Ao reunir práticas de **Engenharia de Dados** (extração, transformação e qualidade), **Análise de Dados** (indicadores e análise exploratória) e **Desenvolvimento Web** (Flask e visualizações interativas), o Observatório demonstra um fluxo completo: dos anúncios públicos até informações estruturadas para consulta. O repositório também inclui testes automatizados e integração contínua com GitHub Actions.
 
+## Acessar o projeto online
+
+**[Abrir o Observatório de Estágios — versão pública](https://observatorio-estagios-8qlq.onrender.com)**
+
+A versão pública permite pesquisar oportunidades por área ou curso diretamente no navegador, acompanhar a coleta e explorar os resultados com gráficos, filtros e tabela. **Cada visitante consulta seus próprios resultados**, portanto o painel pode começar vazio em uma nova sessão. As buscas são limitadas para evitar sobrecarga das plataformas consultadas.
+
+Hospedado no **Render (plano gratuito)**: o primeiro acesso pode ser mais lento após um período de inatividade e os resultados são armazenados temporariamente, podendo desaparecer após reinicializações do serviço. A disponibilidade das pesquisas depende das plataformas externas.
+
 ## Demonstração do dashboard
 
 As imagens abaixo são capturas reais da interface, obtidas durante pesquisas de oportunidades. Os números apresentados variam conforme a área consultada, o momento da coleta e a disponibilidade de anúncios nas plataformas.
@@ -241,7 +249,7 @@ Detalhes em [docs/TESTES.md](docs/TESTES.md).
 - A deduplicação usa regras conservadoras e pode manter anúncios semelhantes quando não há evidências suficientes para unificá-los.
 - Dados ausentes não devem ser interpretados como bolsa de R$ 0,00 ou como informação comprovadamente negativa.
 - Os indicadores refletem os anúncios efetivamente obtidos, **não** o universo total de vagas do mercado.
-- A aplicação foi desenvolvida para **uso local**, em `127.0.0.1`, e não possui autenticação de usuários. Não deve ser exposta diretamente à internet sem revisão de segurança, controle de acesso e infraestrutura adequada.
+- A versão local (`python app.py`) é destinada ao computador do desenvolvedor. A versão pública (`app_publico.py`) usa sessões por visitante e limites de pesquisa; o plano gratuito não oferece armazenamento permanente e não deve ser tratado como serviço crítico ou altamente escalável.
 - Respeite as condições de uso e as limitações técnicas de cada plataforma ao executar coletas.
 
 ## Documentação adicional
@@ -253,6 +261,6 @@ Detalhes em [docs/TESTES.md](docs/TESTES.md).
 
 ## Estado do projeto
 
-O pipeline de coleta, padronização, deduplicação, análise e visualização está implementado, e a suíte local de 68 testes passou na etapa de validação. O foco atual é documentação, organização do repositório e manutenção dos coletores conforme as plataformas evoluírem.
+O pipeline de coleta, padronização, deduplicação, análise e visualização está implementado. A suíte local de 68 testes passou na etapa de validação, e a versão pública está implantada no Render. O foco atual é acompanhar a estabilidade da hospedagem e manter os coletores conforme as plataformas evoluírem.
 
 > Este projeto não tem vínculo oficial com Gupy, InfoJobs ou Super Estágios. Os nomes das plataformas identificam exclusivamente as fontes consultadas.
