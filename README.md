@@ -6,6 +6,14 @@ O Observatório de Estágios é uma aplicação em Python com dashboard web em F
 
 O projeto foi desenvolvido para trabalhar com **diferentes áreas de formação**, não apenas uma área específica. A disponibilidade e a qualidade das vagas dependem dos anúncios publicados pelas plataformas consultadas.
 
+Ao reunir práticas de **Engenharia de Dados** (extração, transformação e qualidade), **Análise de Dados** (indicadores e análise exploratória) e **Desenvolvimento Web** (Flask e visualizações interativas), o Observatório demonstra um fluxo completo: dos anúncios públicos até informações estruturadas para consulta. O repositório também inclui testes automatizados e integração contínua com GitHub Actions.
+
+## Demonstração do dashboard
+
+A interface concentra a pesquisa por área ou curso, o acompanhamento da coleta e a exploração das oportunidades em uma única página. Os indicadores e gráficos resumem os anúncios obtidos por fonte, empresas, localidades, modalidades e informações de bolsas; a tabela permite pesquisar, filtrar, ordenar e abrir os links originais das vagas.
+
+A demonstração visual será organizada em três momentos: **visão geral e gráficos**, **pesquisa com indicador de progresso** e **tabela de oportunidades com filtros**.
+
 ## Funcionalidades
 
 - Pesquisa por área/curso, com seleção de **Gupy**, **InfoJobs**, **Super Estágios** ou todas as fontes.
