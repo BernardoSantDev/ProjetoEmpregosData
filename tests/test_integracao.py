@@ -420,7 +420,7 @@ class TesteAPIDashboard(unittest.TestCase):
 
 class TesteInterface(unittest.TestCase):
     def setUp(self):
-        self.raiz = Path(__file__).resolve().parent
+        self.raiz = Path(__file__).resolve().parents[1]
 
     def test_19_html_sem_sidebar(self):
         arquivo = self.raiz / "templates" / "index.html"
@@ -453,7 +453,7 @@ class TesteInterface(unittest.TestCase):
 
 class TesteBaseReal(unittest.TestCase):
     def test_22_integridade_do_csv_existente(self):
-        arquivo = Path(__file__).resolve().parent / "dados" / "vagas_unicas.csv"
+        arquivo = Path(__file__).resolve().parents[1] / "dados" / "vagas_unicas.csv"
         if not arquivo.is_file():
             self.skipTest("Nenhum CSV de pesquisa disponível")
 
@@ -466,7 +466,7 @@ class TesteBaseReal(unittest.TestCase):
         self.assertGreaterEqual(int(anuncios.sum()), len(vagas))
 
     def test_23_integridade_do_json_existente(self):
-        raiz = Path(__file__).resolve().parent / "dados"
+        raiz = Path(__file__).resolve().parents[1] / "dados"
         csv = raiz / "vagas_unicas.csv"
         arquivo = raiz / "dashboard_dados.json"
         if not csv.is_file() or not arquivo.is_file():
