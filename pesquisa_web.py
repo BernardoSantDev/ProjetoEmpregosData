@@ -69,7 +69,7 @@ def executar_pipeline(area, opcao):
     }, ensure_ascii=False), flush=True)
 
 
-def publicar_resultados(temporario, trava):
+def publicar_resultados(temporario, trava, destino=None):
     origem = temporario / "dados"
     obrigatorios = ("vagas_unicas.csv", "dashboard_dados.json")
 
@@ -79,7 +79,7 @@ def publicar_resultados(temporario, trava):
             "Resultado incompleto: " + ", ".join(ausentes)
         )
 
-    destino = BASE / "dados"
+    destino = Path(destino) if destino is not None else BASE / "dados"
     destino.mkdir(parents=True, exist_ok=True)
     preparados = []
 
@@ -109,7 +109,7 @@ def publicar_resultados(temporario, trava):
                 novo.unlink()
 
 
-def executar_em_ambiente_isolado(area, opcao, aviso, trava):
+def executar_em_ambiente_isolado(area, opcao, aviso, trava, destino=None):
     with tempfile.TemporaryDirectory(prefix="observatorio_") as pasta:
         temporario = Path(pasta)
         (temporario / "dados").mkdir()
@@ -174,7 +174,7 @@ def executar_em_ambiente_isolado(area, opcao, aviso, trava):
             raise RuntimeError("A pesquisa terminou sem gerar o dashboard.")
 
         aviso("[ETAPA] Publicando os novos resultados")
-        publicar_resultados(temporario, trava)
+        publicar_resultados(temporario, trava, destino=destino)
         return resumo
 
 

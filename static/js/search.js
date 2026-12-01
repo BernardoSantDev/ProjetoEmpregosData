@@ -1,3 +1,4 @@
+let tokenPesquisaPublica = null;
 let monitorPesquisa = null;
 let pesquisaFoiExecutada = false;
 
@@ -76,6 +77,7 @@ async function consultarPesquisa() {
         if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
 
         const estado = await resposta.json();
+        tokenPesquisaPublica = estado.csrf_token || tokenPesquisaPublica;
         mostrarStatusPesquisa(estado);
 
         if (estado.fase === "executando") {
@@ -115,10 +117,18 @@ async function iniciarPesquisaPeloNavegador(evento) {
     });
 
     try {
+        if (!tokenPesquisaPublica) {
+            const statusInicial = await fetch("/api/pesquisa/status", { cache: "no-store" });
+            if (statusInicial.ok) {
+                const dados = await statusInicial.json();
+                tokenPesquisaPublica = dados.csrf_token || null;
+            }
+        }
         const resposta = await fetch("/api/pesquisa", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
+                "X-CSRF-Token": tokenPesquisaPublica || "",
                 Accept: "application/json"
             },
             body: JSON.stringify({ area, opcao })
