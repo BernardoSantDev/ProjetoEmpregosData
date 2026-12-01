@@ -10,9 +10,42 @@ Ao reunir práticas de **Engenharia de Dados** (extração, transformação e qu
 
 ## Demonstração do dashboard
 
-A interface concentra a pesquisa por área ou curso, o acompanhamento da coleta e a exploração das oportunidades em uma única página. Os indicadores e gráficos resumem os anúncios obtidos por fonte, empresas, localidades, modalidades e informações de bolsas; a tabela permite pesquisar, filtrar, ordenar e abrir os links originais das vagas.
+As imagens abaixo são capturas reais da interface, obtidas durante pesquisas de oportunidades. Os números apresentados variam conforme a área consultada, o momento da coleta e a disponibilidade de anúncios nas plataformas.
 
-A demonstração visual será organizada em três momentos: **visão geral e gráficos**, **pesquisa com indicador de progresso** e **tabela de oportunidades com filtros**.
+### Visão geral e indicadores
+
+O painel resume oportunidades únicas, anúncios coletados, empresas identificadas, bolsa média de referência e participação das plataformas. Gráficos interativos facilitam a exploração dos resultados.
+
+![Visão geral do Observatório de Estágios, com indicadores e gráfico de participação das plataformas](docs/images/01-visao-geral.webp)
+
+### Pesquisa automatizada com acompanhamento
+
+É possível informar a área ou o curso, selecionar as fontes de dados e iniciar uma coleta pelo próprio navegador. O sistema exibe o andamento e mantém visível a base da última pesquisa bem-sucedida enquanto a nova é processada.
+
+![Pesquisa de estágios em TI com loading e barra de progresso no dashboard](docs/images/02-pesquisa-em-andamento.webp)
+
+### Exploração e filtros de oportunidades
+
+A tabela permite pesquisar vagas, filtrar por estado, cidade, modalidade e plataforma, ordenar por atributos como bolsa e acessar os anúncios originais. Os resultados são apresentados com paginação.
+
+![Tabela de oportunidades com filtros, ordenação por bolsa e links para os anúncios](docs/images/06-tabela-oportunidades.webp)
+
+<details>
+<summary><strong>Ver mais análises e gráficos do dashboard</strong></summary>
+
+**Localização e modalidade** — comparação entre estados com mais anúncios e distribuição entre vagas presenciais, híbridas, remotas e sem modalidade informada.
+
+![Distribuição geográfica das vagas e modalidades de trabalho](docs/images/03-distribuicao.webp)
+
+**Empresas e remuneração** — ranking dos anunciantes identificados, faixas de bolsa e cobertura dos valores informados nos anúncios.
+
+![Ranking de empresas e análises das bolsas de estágio](docs/images/04-empresas-e-bolsas.webp)
+
+**Competências e formação** — menções extraídas das descrições das oportunidades e cursos mencionados nos anúncios, junto à interface de filtros.
+
+![Competências, cursos mencionados e filtros das oportunidades](docs/images/05-competencias.webp)
+
+</details>
 
 ## Funcionalidades
 
